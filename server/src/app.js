@@ -5,6 +5,7 @@ import rateLimit from "@fastify/rate-limit";
 import { healthRoutes } from "./routes/health.js";
 import { tablesRoutes } from "./routes/tables.js";
 import { ordersRoutes } from "./routes/orders.js";
+import { cashRoutes } from "./routes/cash.js";
 
 export async function createApp(deps = {}) {
   const app = Fastify({ logger: false });
@@ -36,5 +37,6 @@ export async function createApp(deps = {}) {
   await app.register(healthRoutes, { prefix: "/api" });
   await app.register(tablesRoutes, { prefix: "/api" });
   await app.register(ordersRoutes, { prefix: "/api" });
+  await app.register(cashRoutes, { prefix: "/api" });
   return app;
 }

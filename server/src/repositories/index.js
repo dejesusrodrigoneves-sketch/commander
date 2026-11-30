@@ -11,6 +11,7 @@ export function createRepositories() {
     orders: {
       getById: (db, id) => db.query("select * from orders where id = $1", [id]),
       lockById: (db, id) => db.query("select * from orders where id = $1 for update", [id]),
+      listOpen: (db) => db.query("select * from orders where status = 'open' for update"),
       getOpenByTable: (db, tableId) => db.query("select * from orders where table_id = $1 and status = 'open'", [tableId]),
       create: (db, { tableId, tableNumber }) => db.query(
         "insert into orders (table_id, table_number, status, opened_at) values ($1, $2, 'open', now()) returning *",
@@ -23,6 +24,18 @@ export function createRepositories() {
       cancel: (db, id) => db.query(
         "update orders set status = 'cancelled', cancelled_at = now(), updated_at = now() where id = $1 returning *",
         [id]
+      ),
+      cashSalesSum: (db, registerId) => db.query(
+        "select coalesce(sum(total), 0) as sum from orders where cash_register_id = $1 and status = 'closed' and payment_method = 'Dinheiro'",
+        [registerId]
+      ),
+      byRegister: (db, registerId) => db.query(
+        "select * from orders where cash_register_id = $1 and status = 'closed' order by closed_at",
+        [registerId]
+      ),
+      totalsByPayment: (db, registerId) => db.query(
+        "select payment_method, coalesce(sum(total), 0) as total, count(*)::int as count from orders where cash_register_id = $1 and status = 'closed' group by payment_method order by payment_method",
+        [registerId]
       ),
       items: {
         list: (db, orderId) => db.query("select * from order_items where order_id = $1 order by created_at", [orderId]),
@@ -43,7 +56,34 @@ export function createRepositories() {
     },
     cash: {
       getOpen: (db) => db.query("select * from cash_registers where status = 'open'"),
-      lockOpen: (db) => db.query("select * from cash_registers where status = 'open' for update")
+      lockOpen: (db) => db.query("select * from cash_registers where status = 'open' for update"),
+      getById: (db, id) => db.query("select * from cash_registers where id = $1", [id]),
+      create: (db, openingAmount) => db.query(
+        "insert into cash_registers (status, opening_amount) values ('open', $1) returning *",
+        [openingAmount]
+      ),
+      close: (db, id, { expected, informed, difference, notes }) => db.query(
+        "update cash_registers set status = 'closed', closed_at = now(), expected_cash = $2, informed_cash = $3, difference = $4, notes = $5 where id = $1 returning *",
+        [id, expected, informed, difference, notes ?? null]
+      ),
+      list: (db, { from, to } = {}) => {
+        const clauses = [];
+        const params = [];
+        if (from) { params.push(from); clauses.push("opened_at >= $" + params.length); }
+        if (to) { params.push(to); clauses.push("opened_at <= $" + params.length); }
+        const where = clauses.length ? "where " + clauses.join(" and ") : "";
+        return db.query("select * from cash_registers " + where + " order by opened_at desc limit 200", params);
+      },
+      movements: {
+        create: (db, { registerId, type, amount, description }) => db.query(
+          "insert into cash_movements (cash_register_id, type, amount, description) values ($1, $2, $3, $4) returning *",
+          [registerId, type, amount, description]
+        ),
+        list: (db, registerId) => db.query(
+          "select * from cash_movements where cash_register_id = $1 order by created_at",
+          [registerId]
+        )
+      }
     }
   };
 }

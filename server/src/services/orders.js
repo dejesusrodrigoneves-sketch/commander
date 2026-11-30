@@ -113,13 +113,14 @@ export function createOrdersService({ pool, repos }) {
       return serialize(order, items);
     }),
     close: (orderId, paymentMethod) => withTx(async (client) => {
+      // ordem de locks fixa em todo lugar: caixa primeiro, depois comanda (evita deadlock)
+      const register = (await repos.cash.lockOpen(client)).rows[0];
+      if (!register) throw httpError(409, "cash_required", "Abra o caixa antes de fechar a conta");
       await lockOpenOrder(client, orderId);
       if (!PAYMENT_METHODS.includes(paymentMethod)) throw httpError(400, "invalid_payment", "Forma de pagamento invalida");
       const items = (await repos.orders.items.list(client, orderId)).rows;
       if (items.length === 0) throw httpError(409, "empty_order", "Comanda sem itens nao pode ser fechada");
       const total = orderTotal(items);
-      const register = (await repos.cash.lockOpen(client)).rows[0];
-      if (!register) throw httpError(409, "cash_required", "Abra o caixa antes de fechar a conta");
       const closed = (await repos.orders.close(client, orderId, {
         paymentMethod, total, cashRegisterId: register.id
       })).rows[0];
