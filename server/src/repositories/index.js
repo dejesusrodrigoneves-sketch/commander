@@ -83,6 +83,13 @@ export function createRepositories() {
         [id, imagePath]
       )
     },
+    importLocks: {
+      getByHash: (db, hash) => db.query("select * from import_locks where content_hash = $1", [hash]),
+      create: (db, { hash, result }) => db.query(
+        "insert into import_locks (content_hash, result) values ($1, $2) returning *",
+        [hash, JSON.stringify(result)]
+      )
+    },
     cash: {
       getOpen: (db) => db.query("select * from cash_registers where status = 'open'"),
       lockOpen: (db) => db.query("select * from cash_registers where status = 'open' for update"),
