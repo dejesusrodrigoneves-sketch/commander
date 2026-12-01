@@ -2,10 +2,12 @@ import Fastify from "fastify";
 import helmet from "@fastify/helmet";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
+import multipart from "@fastify/multipart";
 import { healthRoutes } from "./routes/health.js";
 import { tablesRoutes } from "./routes/tables.js";
 import { ordersRoutes } from "./routes/orders.js";
 import { cashRoutes } from "./routes/cash.js";
+import { catalogRoutes } from "./routes/catalog.js";
 
 export async function createApp(deps = {}) {
   const app = Fastify({ logger: false });
@@ -17,6 +19,7 @@ export async function createApp(deps = {}) {
   await app.register(helmet);
   await app.register(cors, { origin: deps.config?.allowedOrigins ?? true });
   await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   app.setNotFoundHandler((request, reply) => {
     reply.status(404).send({ error: { code: "not_found", message: "Rota nao encontrada" } });
@@ -38,5 +41,6 @@ export async function createApp(deps = {}) {
   await app.register(tablesRoutes, { prefix: "/api" });
   await app.register(ordersRoutes, { prefix: "/api" });
   await app.register(cashRoutes, { prefix: "/api" });
+  await app.register(catalogRoutes, { prefix: "/api" });
   return app;
 }

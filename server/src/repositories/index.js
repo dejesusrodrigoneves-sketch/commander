@@ -51,8 +51,37 @@ export function createRepositories() {
         remove: (db, id) => db.query("delete from order_items where id = $1", [id])
       }
     },
+    categories: {
+      list: (db) => db.query("select c.*, (select count(*) from products p where p.category_id = c.id) as product_count from categories c order by c.position, c.name"),
+      getById: (db, id) => db.query("select * from categories where id = $1", [id]),
+      create: (db, { name, position }) => db.query(
+        "insert into categories (name, position) values ($1, $2) returning *",
+        [name, position]
+      ),
+      update: (db, id, { name, active, position }) => db.query(
+        "update categories set name = coalesce($2, name), active = coalesce($3, active), position = coalesce($4, position), updated_at = now() where id = $1 returning *",
+        [id, name ?? null, active ?? null, position ?? null]
+      ),
+      remove: (db, id) => db.query("delete from categories where id = $1 returning id", [id])
+    },
     products: {
-      getById: (db, id) => db.query("select * from products where id = $1", [id])
+      list: (db, { activeOnly } = {}) => db.query(
+        "select * from products" + (activeOnly ? " where active = true" : "") + " order by name"
+      ),
+      getById: (db, id) => db.query("select * from products where id = $1", [id]),
+      create: (db, p) => db.query(
+        "insert into products (category_id, name, description, price, active) values ($1, $2, $3, $4, $5) returning *",
+        [p.categoryId, p.name, p.description, p.price, p.active]
+      ),
+      update: (db, id, p) => db.query(
+        "update products set category_id = coalesce($2, category_id), name = coalesce($3, name), description = coalesce($4, description), price = coalesce($5, price), active = coalesce($6, active), updated_at = now() where id = $1 returning *",
+        [id, p.categoryId ?? null, p.name ?? null, p.description ?? null, p.price ?? null, p.active ?? null]
+      ),
+      remove: (db, id) => db.query("delete from products where id = $1 returning id", [id]),
+      setImagePath: (db, id, imagePath) => db.query(
+        "update products set image_path = $2, updated_at = now() where id = $1 returning *",
+        [id, imagePath]
+      )
     },
     cash: {
       getOpen: (db) => db.query("select * from cash_registers where status = 'open'"),

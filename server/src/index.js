@@ -7,7 +7,7 @@ import { createApp } from "./app.js";
 const config = loadConfig();
 const pool = createPool(config);
 const storage = createStorage(config);
-const services = createServices(pool);
+const services = createServices(pool, storage, config);
 const app = await createApp({ config, pool, storage, services });
 
 await app.listen({ port: config.port, host: "0.0.0.0" });
