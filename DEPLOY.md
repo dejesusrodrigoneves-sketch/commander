@@ -30,7 +30,7 @@ Arquitetura aprovada: **1 serviço Railway = backend Fastify (`server/`)** e **C
    DATABASE_URL="postgresql://..." node server/scripts/migrate.js
 ```
 5. Validação (esperado JSON, não HTML):
-   - `GET /` → JSON com name=Commander API, status=ok
+   - `GET /` → 200 JSON com name=Commander API, status=ok, endpoints (a rota raiz fica no app, sem prefixo /api)
    - `GET /api/health` → {"status":"ok",...}
    - `GET /api/tables` → [] ou lista de mesas
    - Se `/api/health` devolver HTML, o serviço está servindo estático — revise o start command.

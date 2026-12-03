@@ -29,6 +29,17 @@ test("GET /api/health responde 200 ok", async () => {
   await app.close();
 });
 
+test("GET / responde 200 com info da API", async () => {
+  const app = await createApp({ config: loadConfig(validEnv), pool: null, storage: null });
+  const res = await app.inject({ method: "GET", url: "/" });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.equal(body.name, "Commander API");
+  assert.equal(body.status, "ok");
+  assert.ok(body.endpoints && body.endpoints.health === "/api/health");
+  await app.close();
+});
+
 test("rota inexistente responde 404 com error.code", async () => {
   const app = await createApp({ config: loadConfig(validEnv) });
   const res = await app.inject({ method: "GET", url: "/api/nao-existe" });
