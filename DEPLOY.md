@@ -25,7 +25,8 @@ Arquitetura aprovada: **1 serviço Railway = backend Fastify (`server/`)** e **C
    > Depois de publicar o Pages, garanta que o domínio final `https://SEU-PROJETO.pages.dev` esteja em `ALLOWED_ORIGINS` (CORS).
 3. Networking → **Generate Domain** → anote a URL pública, ex.:
    `https://commander-api-production-xxxx.up.railway.app`
-4. Migrações do banco (local, com a DATABASE_URL de produção):
+4. **DATABASE_URL deve ser a do TRANSACTION POOLER** (porta 6543): copie em Supabase → Project Settings → Database → Connection string → Transaction pooler. O host direto `db.<ref>.supabase.co` hoje só tem IPv6 e a VM da Railway dá ENETUNREACH. Com o pooler (IPv4) o boot aplica as migrações sozinho (idempotente, não derruba o app).
+4b. Migrações manuais (opcional, local):
 ```bash
    DATABASE_URL="postgresql://..." node server/scripts/migrate.js
 ```
