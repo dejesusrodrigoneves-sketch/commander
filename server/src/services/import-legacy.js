@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { httpError } from "../domain/errors.js";
 import { legacyPayloadSchema, stableHash, summarizeLegacy } from "../domain/legacy-import.js";
 import { PAYMENT_METHODS } from "./orders.js";
+import { lineTotal } from "../domain/money.js";
 
 const IMPORT_LOCK_KEY = "commander-legacy-import";
 
@@ -52,7 +53,7 @@ export function createImportLegacyService({ pool, repos }) {
         const productId = item.productId ? productIdMap[item.productId] || null : null;
         await client.query(
           "insert into order_items (order_id, product_id, product_name, unit_price, quantity, line_total) values ($1, $2, $3, $4, $5, $6)",
-          [orderId, productId, item.name, item.price, Math.max(1, Math.trunc(item.quantity)), Math.round(item.price * Math.max(1, Math.trunc(item.quantity)) * 100) / 100]
+          [orderId, productId, item.name, item.price, item.quantity, lineTotal(item.price, item.quantity)]
         );
       }
     }

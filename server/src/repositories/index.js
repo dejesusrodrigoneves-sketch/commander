@@ -1,7 +1,7 @@
 export function createRepositories() {
   return {
     tables: {
-      list: (db) => db.query("select t.id, t.number, o.id as open_order_id from dining_tables t left join orders o on o.table_id = t.id and o.status = 'open' order by t.number"),
+      list: (db) => db.query("select t.id, t.number, o.id as open_order_id, coalesce(sum(oi.line_total), 0) as open_total, coalesce(sum(oi.quantity), 0)::int as open_items from dining_tables t left join orders o on o.table_id = t.id and o.status = 'open' left join order_items oi on oi.order_id = o.id group by t.id, t.number, o.id order by t.number"),
       getById: (db, id) => db.query("select * from dining_tables where id = $1", [id]),
       lockById: (db, id) => db.query("select * from dining_tables where id = $1 for update", [id]),
       create: (db, number) => db.query("insert into dining_tables (number) values ($1) returning *", [number]),
@@ -17,9 +17,9 @@ export function createRepositories() {
         "insert into orders (table_id, table_number, status, opened_at) values ($1, $2, 'open', now()) returning *",
         [tableId, tableNumber]
       ),
-      close: (db, id, { paymentMethod, total, cashRegisterId }) => db.query(
-        "update orders set status = 'closed', payment_method = $2, total = $3, cash_register_id = $4, closed_at = now(), updated_at = now() where id = $1 returning *",
-        [id, paymentMethod, total, cashRegisterId]
+      close: (db, id, { paymentMethod, total, subtotal, surcharge, cashRegisterId }) => db.query(
+        "update orders set status = 'closed', payment_method = $2, total = $3, subtotal = $4, surcharge = $5, cash_register_id = $6, closed_at = now(), updated_at = now() where id = $1 returning *",
+        [id, paymentMethod, total, subtotal, surcharge, cashRegisterId]
       ),
       cancel: (db, id) => db.query(
         "update orders set status = 'cancelled', cancelled_at = now(), updated_at = now() where id = $1 returning *",
@@ -40,6 +40,7 @@ export function createRepositories() {
       items: {
         list: (db, orderId) => db.query("select * from order_items where order_id = $1 order by created_at", [orderId]),
         findByProduct: (db, orderId, productId) => db.query("select * from order_items where order_id = $1 and product_id = $2", [orderId, productId]),
+        getById: (db, orderId, itemId) => db.query("select * from order_items where order_id = $1 and id = $2", [orderId, itemId]),
         insert: (db, item) => db.query(
           "insert into order_items (order_id, product_id, product_name, unit_price, quantity, line_total) values ($1, $2, $3, $4, $5, $6) returning *",
           [item.orderId, item.productId, item.productName, item.unitPrice, item.quantity, item.lineTotal]
@@ -77,6 +78,7 @@ export function createRepositories() {
         "update products set category_id = coalesce($2, category_id), name = coalesce($3, name), description = coalesce($4, description), price = coalesce($5, price), active = coalesce($6, active), updated_at = now() where id = $1 returning *",
         [id, p.categoryId ?? null, p.name ?? null, p.description ?? null, p.price ?? null, p.active ?? null]
       ),
+      isInOpenOrder: (db, id) => db.query("select 1 from order_items oi join orders o on o.id = oi.order_id where oi.product_id = $1 and o.status = 'open' limit 1", [id]),
       remove: (db, id) => db.query("delete from products where id = $1 returning id", [id]),
       setImagePath: (db, id, imagePath) => db.query(
         "update products set image_path = $2, updated_at = now() where id = $1 returning *",
@@ -105,8 +107,8 @@ export function createRepositories() {
       list: (db, { from, to } = {}) => {
         const clauses = [];
         const params = [];
-        if (from) { params.push(from); clauses.push("opened_at >= $" + params.length); }
-        if (to) { params.push(to); clauses.push("opened_at <= $" + params.length); }
+        if (from) { params.push(from); clauses.push("(opened_at at time zone 'America/Sao_Paulo')::date >= $" + params.length + "::date"); }
+        if (to) { params.push(to); clauses.push("(opened_at at time zone 'America/Sao_Paulo')::date <= $" + params.length + "::date"); }
         const where = clauses.length ? "where " + clauses.join(" and ") : "";
         return db.query("select * from cash_registers " + where + " order by opened_at desc limit 200", params);
       },

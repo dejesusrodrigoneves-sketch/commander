@@ -1,0 +1,30 @@
+@page {
+  size: 80mm auto;
+  margin: 0;
+}
+
+#print-receipt { display: none; }
+
+.receipt {
+  width: 72mm;
+  margin: 4mm;
+  color: #000;
+  background: #fff;
+  font-family: "Courier New", monospace;
+  font-size: 11pt;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.receipt h1 { margin: 0 0 3mm; font-size: 16pt; text-align: center; }
+.receipt p { margin: 1mm 0; }
+.receipt hr { margin: 2mm 0; border: 0; border-top: 1px dashed #000; }
+.receipt-item { margin: 0 0 2mm; break-inside: avoid; }
+.receipt-line, .receipt-total { display: flex; justify-content: space-between; gap: 3mm; }
+.receipt-total { margin: 2mm 0; font-size: 15pt; }
+.receipt-note { text-align: center; font-size: 9pt; }
+
+@media print {
+  html, body { width: 80mm; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  body > *:not(#print-receipt) { display: none !important; }
+  #print-receipt { display: block !important; }
+}

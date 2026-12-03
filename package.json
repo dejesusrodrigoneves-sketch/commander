@@ -12,6 +12,10 @@
     "check:repo": "node scripts/check-repo.mjs"
   },
   "devDependencies": {
+    "jsdom": "^31.0.1",
     "vite": "^7.2.0"
+  },
+  "dependencies": {
+    "browser-image-compression": "^2.0.2"
   }
 }

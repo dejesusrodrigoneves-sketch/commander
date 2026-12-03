@@ -40,12 +40,17 @@ export function createCashService({ pool, repos }) {
       if (!Number.isFinite(amount) || amount < 0) {
         throw httpError(400, "invalid_opening_amount", "Troco inicial deve ser maior ou igual a zero");
       }
-      return withTx(async (client) => {
-        const existing = (await repos.cash.lockOpen(client)).rows[0];
-        if (existing) throw httpError(409, "cash_already_open", "Ja existe um caixa aberto");
-        const { rows } = await repos.cash.create(client, round2(amount));
-        return serializeRegister(rows[0]);
-      });
+      try {
+        return await withTx(async (client) => {
+          const existing = (await repos.cash.lockOpen(client)).rows[0];
+          if (existing) throw httpError(409, "cash_already_open", "Ja existe um caixa aberto");
+          const { rows } = await repos.cash.create(client, round2(amount));
+          return serializeRegister(rows[0]);
+        });
+      } catch (error) {
+        if (error.code === "23505") throw httpError(409, "cash_already_open", "Ja existe um caixa aberto");
+        throw error;
+      }
     },
     async getCurrent() {
       const { rows } = await repos.cash.getOpen(pool);

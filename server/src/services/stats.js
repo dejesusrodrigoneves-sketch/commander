@@ -1,0 +1,14 @@
+import { dayKeySaoPaulo } from "../domain/dates.js";
+
+export function createStatsService({ pool }) {
+  return {
+    async today() {
+      const date = dayKeySaoPaulo(new Date());
+      const { rows } = await pool.query(
+        "select coalesce(sum(total), 0) as total, count(*)::int as sales from orders where status = 'closed' and (closed_at at time zone 'America/Sao_Paulo')::date = $1::date",
+        [date]
+      );
+      return { date, total: Number(rows[0].total), sales: rows[0].sales };
+    }
+  };
+}

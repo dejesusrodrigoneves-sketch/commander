@@ -9,6 +9,7 @@ import { ordersRoutes } from "./routes/orders.js";
 import { cashRoutes } from "./routes/cash.js";
 import { catalogRoutes } from "./routes/catalog.js";
 import { importsRoutes } from "./routes/imports.js";
+import { statsRoutes } from "./routes/stats.js";
 
 export async function createApp(deps = {}) {
   const app = Fastify({ logger: false });
@@ -44,5 +45,6 @@ export async function createApp(deps = {}) {
   await app.register(cashRoutes, { prefix: "/api" });
   await app.register(catalogRoutes, { prefix: "/api" });
   await app.register(importsRoutes, { prefix: "/api" });
+  await app.register(statsRoutes, { prefix: "/api" });
   return app;
 }

@@ -119,6 +119,8 @@ export function createCatalogService({ pool, repos, storage }) {
     },
     async removeProduct({ id }) {
       assertUuid(id, "invalid_id", "Produto invalido");
+      const inUse = await repos.products.isInOpenOrder(pool, id);
+      if (inUse.rowCount > 0) throw httpError(409, "product_in_open_order", "Produto esta em uma comanda aberta; desative-o ou feche/cancele a comanda antes de excluir");
       const del = await repos.products.remove(pool, id);
       if (!del.rowCount) throw httpError(404, "product_not_found", "Produto nao encontrado");
       return { ok: true };

@@ -4,6 +4,7 @@ import { createOrdersService } from "./orders.js";
 import { createCashService } from "./cash.js";
 import { createCatalogService } from "./catalog.js";
 import { createImportLegacyService } from "./import-legacy.js";
+import { createStatsService } from "./stats.js";
 
 export function createServices(pool, storage, config) {
   const repos = createRepositories();
@@ -13,6 +14,7 @@ export function createServices(pool, storage, config) {
     orders: createOrdersService({ pool, repos }),
     cash: createCashService({ pool, repos }),
     catalog: createCatalogService({ pool, repos, storage, config }),
-    importLegacy: createImportLegacyService({ pool, repos })
+    importLegacy: createImportLegacyService({ pool, repos }),
+    stats: createStatsService({ pool })
   };
 }

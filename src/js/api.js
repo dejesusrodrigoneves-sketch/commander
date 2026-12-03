@@ -1,0 +1,61 @@
+export function createApiClient(baseUrl, fetchImpl) {
+  const doFetch = fetchImpl || ((...args) => fetch(...args));
+
+  async function request(path, opts) {
+    opts = opts || {};
+    const init = { method: opts.method || "GET", headers: {} };
+    if (opts.formData) {
+      init.body = opts.formData;
+    } else if (opts.body !== undefined) {
+      init.headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(opts.body);
+    }
+    const res = await doFetch(baseUrl + path, init);
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* resposta sem corpo */ }
+    if (!res.ok) {
+      const err = new Error((data && data.error && data.error.message) || "Erro HTTP " + res.status);
+      err.status = res.status;
+      err.code = (data && data.error && data.error.code) || "request_failed";
+      throw err;
+    }
+    return data;
+  }
+
+  return {
+    health: () => request("/api/health"),
+    listTables: () => request("/api/tables"),
+    createTable: (body) => request("/api/tables", { method: "POST", body }),
+    deleteTable: (id) => request("/api/tables/" + id, { method: "DELETE" }),
+    openOrder: (tableId) => request("/api/tables/" + tableId + "/orders", { method: "POST" }),
+    getOrder: (id) => request("/api/orders/" + id),
+    getReceipt: (id) => request("/api/orders/" + id + "/receipt"),
+    addItem: (orderId, productId) => request("/api/orders/" + orderId + "/items", { method: "POST", body: { productId } }),
+    setItemQuantity: (orderId, productId, quantity) => request("/api/orders/" + orderId + "/items/" + productId, { method: "PATCH", body: { quantity } }),
+    removeItem: (orderId, productId) => request("/api/orders/" + orderId + "/items/" + productId, { method: "DELETE" }),
+    setItemQuantityById: (orderId, itemId, quantity) => request("/api/orders/" + orderId + "/order-items/" + itemId, { method: "PATCH", body: { quantity } }),
+    removeItemById: (orderId, itemId) => request("/api/orders/" + orderId + "/order-items/" + itemId, { method: "DELETE" }),
+    cancelOrder: (orderId) => request("/api/orders/" + orderId + "/cancel", { method: "POST" }),
+    closeOrder: (orderId, paymentMethod) => request("/api/orders/" + orderId + "/close", { method: "POST", body: { paymentMethod } }),
+    listCategories: () => request("/api/categories"),
+    createCategory: (body) => request("/api/categories", { method: "POST", body }),
+    updateCategory: (id, body) => request("/api/categories/" + id, { method: "PATCH", body }),
+    deleteCategory: (id) => request("/api/categories/" + id, { method: "DELETE" }),
+    listProducts: (activeOnly) => request("/api/products" + (activeOnly ? "?active=true" : "")),
+    getProduct: (id) => request("/api/products/" + id),
+    createProduct: (body) => request("/api/products", { method: "POST", body }),
+    updateProduct: (id, body) => request("/api/products/" + id, { method: "PATCH", body }),
+    deleteProduct: (id) => request("/api/products/" + id, { method: "DELETE" }),
+    uploadProductImage: (id, formData) => request("/api/products/" + id + "/image", { method: "POST", formData }),
+    deleteProductImage: (id) => request("/api/products/" + id + "/image", { method: "DELETE" }),
+    cashCurrent: () => request("/api/cash/current"),
+    cashOpen: (body) => request("/api/cash/open", { method: "POST", body }),
+    addCashMovement: (body) => request("/api/cash/movements", { method: "POST", body }),
+    cashClose: (body) => request("/api/cash/close", { method: "POST", body }),
+    cashHistory: (query) => request("/api/cash/history?" + new URLSearchParams(query || {})),
+    cashReport: (id) => request("/api/cash/" + id + "/report"),
+    todaySales: () => request("/api/stats/today"),
+    importPreview: (payload) => request("/api/imports/legacy/preview", { method: "POST", body: payload }),
+    importConfirm: (payload) => request("/api/imports/legacy/confirm", { method: "POST", body: payload })
+  };
+}

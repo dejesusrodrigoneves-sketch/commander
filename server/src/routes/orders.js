@@ -27,6 +27,17 @@ export async function ordersRoutes(app) {
   }, async (req) => app.services.orders.setItemQuantity(req.params.id, req.params.productId, req.body.quantity));
   app.delete("/orders/:id/items/:productId", async (req) =>
     app.services.orders.removeItem(req.params.id, req.params.productId));
+  app.patch("/orders/:id/order-items/:itemId", {
+    schema: {
+      body: {
+        type: "object",
+        properties: { quantity: { type: "integer", minimum: 0 } },
+        required: ["quantity"],
+        additionalProperties: false
+      }
+    }
+  }, async (req) => app.services.orders.setItemQuantityById(req.params.id, req.params.itemId, req.body.quantity));
+  app.delete("/orders/:id/order-items/:itemId", async (req) => app.services.orders.removeItemById(req.params.id, req.params.itemId));
   app.post("/orders/:id/cancel", async (req) => app.services.orders.cancel(req.params.id));
   app.post("/orders/:id/close", {
     schema: {

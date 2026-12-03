@@ -1,11 +1,12 @@
 import { z } from "zod";
 import crypto from "node:crypto";
+import { round2 } from "./money.js";
 
 const legacyItem = z.object({
   productId: z.string().optional(),
   name: z.string().min(1),
   price: z.number().nonnegative(),
-  quantity: z.number().positive()
+  quantity: z.number().int().positive()
 });
 
 const legacyProduct = z.object({
@@ -29,6 +30,11 @@ const legacySale = z.object({
   total: z.number().nonnegative(),
   payment: z.string().min(1),
   closedAt: z.string().min(1)
+}).superRefine((sale, context) => {
+  const linesTotal = sale.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  if (round2(linesTotal) !== round2(sale.total)) {
+    context.addIssue({ code: "custom", message: "Total da venda nao reconcilia com os itens" });
+  }
 });
 
 export const legacyPayloadSchema = z.object({

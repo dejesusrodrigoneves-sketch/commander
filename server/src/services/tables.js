@@ -4,7 +4,7 @@ export function createTablesService({ pool, repos }) {
   return {
     async list() {
       const { rows } = await repos.tables.list(pool);
-      return rows.map(row => ({ id: row.id, number: row.number, openOrderId: row.open_order_id }));
+      return rows.map(row => ({ id: row.id, number: row.number, openOrderId: row.open_order_id, openTotal: Number(row.open_total), openItems: row.open_items }));
     },
     async create({ number }) {
       const n = Number(number);
@@ -23,6 +23,8 @@ export function createTablesService({ pool, repos }) {
       const client = await pool.connect();
       try {
         await client.query("begin");
+        const table = await repos.tables.lockById(client, id);
+        if (!table.rows[0]) throw httpError(404, "table_not_found", "Mesa nao encontrada");
         const open = await repos.tables.hasOpenOrder(client, id);
         if (open.rowCount > 0) throw httpError(409, "table_has_open_order", "Mesa possui comanda aberta");
         const del = await repos.tables.remove(client, id);

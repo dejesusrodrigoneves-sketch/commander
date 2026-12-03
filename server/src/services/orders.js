@@ -1,9 +1,20 @@
+export const CARD_SURCHARGES = Object.freeze({
+  "Cartão de débito": 0.02,
+  "Cartão de crédito": 0.06
+});
+
+export function calculateSurcharge(paymentMethod, amount) {
+  const rate = CARD_SURCHARGES[paymentMethod];
+  if (!rate) return 0;
+  return Math.round(amount * rate * 100) / 100;
+}
+
 import { httpError } from "../domain/errors.js";
 import { lineTotal, orderTotal } from "../domain/money.js";
 
 export const PAYMENT_METHODS = ["Pix", "Dinheiro", "Cartão de crédito", "Cartão de débito"];
 
-function serialize(order, items) {
+function serializeOrder(order, items, extra = {}) {
   return {
     id: order.id,
     tableId: order.table_id,
@@ -11,7 +22,9 @@ function serialize(order, items) {
     cashRegisterId: order.cash_register_id,
     status: order.status,
     paymentMethod: order.payment_method,
-    total: Number(order.total),
+    total: order.status === "open" ? orderTotal(items) : Number(order.total),
+    subtotal: extra.subtotal ?? (order.status === "open" ? orderTotal(items) : Number(order.subtotal) || Number(order.total)),
+    surcharge: extra.surcharge ?? (Number(order.surcharge) || 0),
     openedAt: order.opened_at,
     closedAt: order.closed_at,
     cancelledAt: order.cancelled_at,
@@ -25,12 +38,12 @@ function serialize(order, items) {
   };
 }
 
-export function createOrdersService({ pool, repos }) {
-  async function withTx(fn) {
+function withTx(pool, fn) {
+  return async (...args) => {
     const client = await pool.connect();
     try {
       await client.query("begin");
-      const result = await fn(client);
+      const result = await fn(client, ...args);
       await client.query("commit");
       return result;
     } catch (e) {
@@ -39,8 +52,10 @@ export function createOrdersService({ pool, repos }) {
     } finally {
       client.release();
     }
-  }
+  };
+}
 
+function createOrdersService_internal({ pool, repos }) {
   async function lockOpenOrder(client, orderId) {
     const order = (await repos.orders.lockById(client, orderId)).rows[0];
     if (!order) throw httpError(404, "order_not_found", "Comanda nao encontrada");
@@ -52,28 +67,28 @@ export function createOrdersService({ pool, repos }) {
     const order = (await repos.orders.getById(db, id)).rows[0];
     if (!order) throw httpError(404, "order_not_found", "Comanda nao encontrada");
     const items = (await repos.orders.items.list(db, id)).rows;
-    return serialize(order, items);
+    return serializeOrder(order, items);
   }
 
   return {
-    open: (tableId) => withTx(async (client) => {
+    open: (tableId) => withTx(pool)(async (client) => {
       const table = (await repos.tables.lockById(client, tableId)).rows[0];
       if (!table) throw httpError(404, "table_not_found", "Mesa nao encontrada");
       const existing = await repos.orders.getOpenByTable(client, tableId);
       if (existing.rowCount > 0) throw httpError(409, "order_already_open", "Mesa ja possui comanda aberta");
       const order = (await repos.orders.create(client, { tableId, tableNumber: table.number })).rows[0];
-      return serialize(order, []);
+      return serializeOrder(order, []);
     }),
     get: (id) => getOrderWithItems(pool, id),
     receipt: (id) => getOrderWithItems(pool, id),
-    addItem: (orderId, productId) => withTx(async (client) => {
+    addItem: (orderId, productId) => withTx(pool)(async (client) => {
       await lockOpenOrder(client, orderId);
       const product = (await repos.products.getById(client, productId)).rows[0];
       if (!product || !product.active) throw httpError(409, "product_unavailable", "Produto indisponivel para venda");
       const existing = (await repos.orders.items.findByProduct(client, orderId, productId)).rows[0];
       if (existing) {
         const qty = existing.quantity + 1;
-        await repos.orders.items.updateQuantity(client, existing.id, qty, lineTotal(product.price, qty));
+        await repos.orders.items.updateQuantity(client, existing.id, qty, lineTotal(existing.unit_price, qty));
       } else {
         await repos.orders.items.insert(client, {
           orderId,
@@ -86,7 +101,7 @@ export function createOrdersService({ pool, repos }) {
       }
       return getOrderWithItems(client, orderId);
     }),
-    setItemQuantity: (orderId, productId, quantity) => withTx(async (client) => {
+    setItemQuantity: (orderId, productId, quantity) => withTx(pool)(async (client) => {
       await lockOpenOrder(client, orderId);
       const q = Number(quantity);
       if (!Number.isInteger(q) || q < 0) throw httpError(400, "invalid_quantity", "Quantidade deve ser inteiro maior ou igual a zero");
@@ -99,20 +114,37 @@ export function createOrdersService({ pool, repos }) {
       }
       return getOrderWithItems(client, orderId);
     }),
-    removeItem: (orderId, productId) => withTx(async (client) => {
+    removeItem: (orderId, productId) => withTx(pool)(async (client) => {
       await lockOpenOrder(client, orderId);
       const item = (await repos.orders.items.findByProduct(client, orderId, productId)).rows[0];
       if (!item) throw httpError(404, "item_not_found", "Item nao encontrado na comanda");
       await repos.orders.items.remove(client, item.id);
       return getOrderWithItems(client, orderId);
     }),
-    cancel: (orderId) => withTx(async (client) => {
+    setItemQuantityById: (orderId, itemId, quantity) => withTx(pool)(async (client) => {
+      await lockOpenOrder(client, orderId);
+      const q = Number(quantity);
+      if (!Number.isInteger(q) || q < 0) throw httpError(400, "invalid_quantity", "Quantidade deve ser inteiro maior ou igual a zero");
+      const item = (await repos.orders.items.getById(client, orderId, itemId)).rows[0];
+      if (!item) throw httpError(404, "item_not_found", "Item nao encontrado na comanda");
+      if (q === 0) await repos.orders.items.remove(client, item.id);
+      else await repos.orders.items.updateQuantity(client, item.id, q, lineTotal(item.unit_price, q));
+      return getOrderWithItems(client, orderId);
+    }),
+    removeItemById: (orderId, itemId) => withTx(pool)(async (client) => {
+      await lockOpenOrder(client, orderId);
+      const item = (await repos.orders.items.getById(client, orderId, itemId)).rows[0];
+      if (!item) throw httpError(404, "item_not_found", "Item nao encontrado na comanda");
+      await repos.orders.items.remove(client, item.id);
+      return getOrderWithItems(client, orderId);
+    }),
+    cancel: (orderId) => withTx(pool)(async (client) => {
       await lockOpenOrder(client, orderId);
       const order = (await repos.orders.cancel(client, orderId)).rows[0];
       const items = (await repos.orders.items.list(client, orderId)).rows;
-      return serialize(order, items);
+      return serializeOrder(order, items);
     }),
-    close: (orderId, paymentMethod) => withTx(async (client) => {
+    close: (orderId, paymentMethod) => withTx(pool)(async (client) => {
       // ordem de locks fixa em todo lugar: caixa primeiro, depois comanda (evita deadlock)
       const register = (await repos.cash.lockOpen(client)).rows[0];
       if (!register) throw httpError(409, "cash_required", "Abra o caixa antes de fechar a conta");
@@ -120,11 +152,19 @@ export function createOrdersService({ pool, repos }) {
       if (!PAYMENT_METHODS.includes(paymentMethod)) throw httpError(400, "invalid_payment", "Forma de pagamento invalida");
       const items = (await repos.orders.items.list(client, orderId)).rows;
       if (items.length === 0) throw httpError(409, "empty_order", "Comanda sem itens nao pode ser fechada");
-      const total = orderTotal(items);
+      const subtotal = orderTotal(items);
+      const surcharge = calculateSurcharge(paymentMethod, subtotal);
+      const total = subtotal + surcharge;
       const closed = (await repos.orders.close(client, orderId, {
-        paymentMethod, total, cashRegisterId: register.id
+        paymentMethod, total, subtotal, surcharge, cashRegisterId: register.id
       })).rows[0];
-      return serialize(closed, items);
+      return { ...serializeOrder(closed, items, { subtotal, surcharge }), surcharge, subtotal };
     })
   };
 }
+
+export function createOrdersService({ pool, repos }) {
+  return createOrdersService_internal({ pool, repos });
+}
+
+export { createOrdersService_internal as createOrdersService_exported, serializeOrder };
