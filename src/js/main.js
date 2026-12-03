@@ -7,6 +7,7 @@ import { createCaixaView } from "./views/caixa.js";
 import { printOrder } from "./utils/receipt.js";
 import { formatBRL } from "./utils/money.js";
 import { qs } from "./utils/dom.js";
+import { loadInitialData } from "./bootstrap.js";
 
 const api = createApiClient(API_BASE_URL);
 let currentView = "mesas";
@@ -27,16 +28,16 @@ const produtos = createProdutosView({ api, state, refreshAll, showToast });
 const caixa = createCaixaView({ api, state, refreshAll, showToast, printOrder: print });
 
 async function refreshAll({ preserveOrder = false } = {}) {
-  const [tables, categories, products, today] = await Promise.all([
-    api.listTables(), api.listCategories(), api.listProducts(), api.todaySales()
-  ]);
-  Object.assign(state, { tables, categories, products, todaySales: today.total });
+  const { data, failed } = await loadInitialData(api);
+  if (failed.length) showToast("Parte da API falhou (" + failed.length + " chamada(s)): " + failed[0].message, true);
+  const { tables, categories, products, todaySales } = data;
+  Object.assign(state, { tables, categories, products, todaySales });
   if (preserveOrder && state.order) state.order = await api.getOrder(state.order.id);
   mesas.renderTables();
   if (preserveOrder && state.order) mesas.renderOrder();
   produtos.renderCategories();
   produtos.renderProducts();
-  qs("#stat-sales").textContent = formatBRL(today.total);
+  qs("#stat-sales").textContent = formatBRL(state.todaySales);
   if (currentView === "caixa") await caixa.refresh();
 }
 
