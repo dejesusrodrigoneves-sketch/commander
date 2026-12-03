@@ -5,7 +5,7 @@ const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default("product-images"),
-  ALLOWED_ORIGINS: z.string().default("http://localhost:5173"),
+  ALLOWED_ORIGINS: z.string().default("*"), // MVP sem auth: qualquer origem de frontend (workers.dev, pages.dev, custom)
   PORT: z.coerce.number().int().positive().default(3000)
 });
 

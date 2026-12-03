@@ -40,6 +40,27 @@ test("GET / responde 200 com info da API", async () => {
   await app.close();
 });
 
+test("CORS curinga: preflight com Origin workers.dev libera acesso", async () => {
+  const cfg = loadConfig({ ...validEnv, ALLOWED_ORIGINS: undefined }); // default "*" (curinga)
+  assert.equal(cfg.allowedOrigins[0], "*");
+  const app = await createApp({ config: cfg, pool: null, storage: null });
+  const res = await app.inject({ method: "OPTIONS", url: "/api/tables", headers: { origin: "https://commander.dejesusrodrigoneves.workers.dev", "access-control-request-method": "GET" } });
+  assert.equal(res.statusCode, 204);
+  assert.ok(res.headers["access-control-allow-origin"], "ACAO ausente");
+  const get = await app.inject({ method: "GET", url: "/api/health", headers: { origin: "https://commander.dejesusrodrigoneves.workers.dev" } });
+  assert.ok(get.headers["access-control-allow-origin"], "ACAO ausente no GET");
+  await app.close();
+});
+
+test("GET /api/health inclui status do banco (db ok com pool mock)", async () => {
+  const pool = { query: async () => ({ rows: [{ "?column?": 1 }] }) };
+  const app = await createApp({ config: loadConfig(validEnv), pool, storage: null });
+  const res = await app.inject({ method: "GET", url: "/api/health" });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().db, "ok");
+  await app.close();
+});
+
 test("rota inexistente responde 404 com error.code", async () => {
   const app = await createApp({ config: loadConfig(validEnv) });
   const res = await app.inject({ method: "GET", url: "/api/nao-existe" });

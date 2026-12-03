@@ -19,7 +19,8 @@ export async function createApp(deps = {}) {
   app.decorate("services", deps.services);
 
   await app.register(helmet);
-  await app.register(cors, { origin: deps.config?.allowedOrigins ?? true });
+  const origins = deps.config?.allowedOrigins ?? true;
+  await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true });
   await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
