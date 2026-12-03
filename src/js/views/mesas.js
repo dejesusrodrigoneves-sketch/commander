@@ -194,6 +194,12 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
     renderCatalog();
   });
 
+  qs("#catalog").addEventListener("click", event => {
+    const button = event.target.closest("[data-add-product]");
+    if (!button || !state.order) return;
+    mutate(() => api.addItem(state.order.id, button.dataset.addProduct));
+  });
+
   qs("#bill-items").addEventListener("click", event => {
     const button = event.target.closest("[data-delta]");
     if (!button || !state.order) return;

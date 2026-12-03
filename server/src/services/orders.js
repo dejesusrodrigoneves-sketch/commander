@@ -29,6 +29,7 @@ function serializeOrder(order, items, extra = {}) {
     closedAt: order.closed_at,
     cancelledAt: order.cancelled_at,
     items: items.map(i => ({
+      itemId: i.id,
       productId: i.product_id,
       productName: i.product_name,
       unitPrice: Number(i.unit_price),
@@ -39,11 +40,12 @@ function serializeOrder(order, items, extra = {}) {
 }
 
 function withTx(pool, fn) {
-  return async (...args) => {
+  // os handlers usam closure sobre os argumentos do método, então basta executar já
+  return (async () => {
     const client = await pool.connect();
     try {
       await client.query("begin");
-      const result = await fn(client, ...args);
+      const result = await fn(client);
       await client.query("commit");
       return result;
     } catch (e) {
@@ -52,7 +54,7 @@ function withTx(pool, fn) {
     } finally {
       client.release();
     }
-  };
+  })();
 }
 
 function createOrdersService_internal({ pool, repos }) {
@@ -71,7 +73,7 @@ function createOrdersService_internal({ pool, repos }) {
   }
 
   return {
-    open: (tableId) => withTx(pool)(async (client) => {
+    open: (tableId) => withTx(pool, async (client) => {
       const table = (await repos.tables.lockById(client, tableId)).rows[0];
       if (!table) throw httpError(404, "table_not_found", "Mesa nao encontrada");
       const existing = await repos.orders.getOpenByTable(client, tableId);
@@ -81,7 +83,7 @@ function createOrdersService_internal({ pool, repos }) {
     }),
     get: (id) => getOrderWithItems(pool, id),
     receipt: (id) => getOrderWithItems(pool, id),
-    addItem: (orderId, productId) => withTx(pool)(async (client) => {
+    addItem: (orderId, productId) => withTx(pool, async (client) => {
       await lockOpenOrder(client, orderId);
       const product = (await repos.products.getById(client, productId)).rows[0];
       if (!product || !product.active) throw httpError(409, "product_unavailable", "Produto indisponivel para venda");
@@ -101,7 +103,7 @@ function createOrdersService_internal({ pool, repos }) {
       }
       return getOrderWithItems(client, orderId);
     }),
-    setItemQuantity: (orderId, productId, quantity) => withTx(pool)(async (client) => {
+    setItemQuantity: (orderId, productId, quantity) => withTx(pool, async (client) => {
       await lockOpenOrder(client, orderId);
       const q = Number(quantity);
       if (!Number.isInteger(q) || q < 0) throw httpError(400, "invalid_quantity", "Quantidade deve ser inteiro maior ou igual a zero");
@@ -114,14 +116,14 @@ function createOrdersService_internal({ pool, repos }) {
       }
       return getOrderWithItems(client, orderId);
     }),
-    removeItem: (orderId, productId) => withTx(pool)(async (client) => {
+    removeItem: (orderId, productId) => withTx(pool, async (client) => {
       await lockOpenOrder(client, orderId);
       const item = (await repos.orders.items.findByProduct(client, orderId, productId)).rows[0];
       if (!item) throw httpError(404, "item_not_found", "Item nao encontrado na comanda");
       await repos.orders.items.remove(client, item.id);
       return getOrderWithItems(client, orderId);
     }),
-    setItemQuantityById: (orderId, itemId, quantity) => withTx(pool)(async (client) => {
+    setItemQuantityById: (orderId, itemId, quantity) => withTx(pool, async (client) => {
       await lockOpenOrder(client, orderId);
       const q = Number(quantity);
       if (!Number.isInteger(q) || q < 0) throw httpError(400, "invalid_quantity", "Quantidade deve ser inteiro maior ou igual a zero");
@@ -131,20 +133,20 @@ function createOrdersService_internal({ pool, repos }) {
       else await repos.orders.items.updateQuantity(client, item.id, q, lineTotal(item.unit_price, q));
       return getOrderWithItems(client, orderId);
     }),
-    removeItemById: (orderId, itemId) => withTx(pool)(async (client) => {
+    removeItemById: (orderId, itemId) => withTx(pool, async (client) => {
       await lockOpenOrder(client, orderId);
       const item = (await repos.orders.items.getById(client, orderId, itemId)).rows[0];
       if (!item) throw httpError(404, "item_not_found", "Item nao encontrado na comanda");
       await repos.orders.items.remove(client, item.id);
       return getOrderWithItems(client, orderId);
     }),
-    cancel: (orderId) => withTx(pool)(async (client) => {
+    cancel: (orderId) => withTx(pool, async (client) => {
       await lockOpenOrder(client, orderId);
       const order = (await repos.orders.cancel(client, orderId)).rows[0];
       const items = (await repos.orders.items.list(client, orderId)).rows;
       return serializeOrder(order, items);
     }),
-    close: (orderId, paymentMethod) => withTx(pool)(async (client) => {
+    close: (orderId, paymentMethod) => withTx(pool, async (client) => {
       // ordem de locks fixa em todo lugar: caixa primeiro, depois comanda (evita deadlock)
       const register = (await repos.cash.lockOpen(client)).rows[0];
       if (!register) throw httpError(409, "cash_required", "Abra o caixa antes de fechar a conta");

@@ -11,7 +11,7 @@ test("renderTableCard mesa livre", () => {
 
 test("renderTableCard mesa ocupada mostra itens e total", () => {
   const html = renderTableCard({ id: "t2", number: 8, openOrderId: "o1", openTotal: 80, openItems: 6 });
-  assert.ok(html.includes("Ocupada"));
+  assert.ok(html.includes("Em consumo"));
   assert.ok(html.includes("6"));
   assert.ok(html.includes("80"));
 });
@@ -31,6 +31,6 @@ test("renderBillItem mostra quantidade e preco", () => {
 
 test("renderCategoryChips marca a categoria ativa", () => {
   const html = renderCategoryChips(["Todos", "Bebidas"], "Bebidas");
-  assert.ok(html.includes("category active"));
+  assert.ok(/class="active"/.test(html));
   assert.ok(html.includes("Todos"));
 });
