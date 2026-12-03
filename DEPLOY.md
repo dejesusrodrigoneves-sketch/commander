@@ -12,6 +12,7 @@ Arquitetura aprovada: **1 serviço Railway = backend Fastify (`server/`)** e **C
    - Build command: `npm ci --prefix server`
    - Start command: `node server/src/index.js`
    - Healthcheck path: `/api/health`
+   - **Node 22+**: garantido por `engines` nos `package.json` + `.nvmrc` na raiz. Se o log mostrar `Node.js v18`, o Nixpacks ignorou o engines — confira se o Root Directory está na raiz do repo. O `@supabase/supabase-js` 2.119+ crash-a no boot em Node < 22 (realtime-js exige WebSocket nativo).
 2. Variáveis de ambiente do serviço (copie do seu `.env` local — nunca commite):
 ```bash
    DATABASE_URL=postgresql://postgres:SENHA@db.SEU-PROJETO.supabase.co:5432/postgres

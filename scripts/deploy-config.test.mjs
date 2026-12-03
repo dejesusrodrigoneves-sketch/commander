@@ -37,3 +37,14 @@ test("DEPLOY.md existe na raiz com passo a passo de Railway e Pages", () => {
     assert.ok(doc.includes(term), term + " ausente em DEPLOY.md");
   }
 });
+
+test("build da Railway usa Node 22+ (engines + .nvmrc)", () => {
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const serverPkg = JSON.parse(fs.readFileSync(path.join(root, "server/package.json"), "utf8"));
+  for (const [name, pkg] of [["raiz", rootPkg], ["server", serverPkg]]) {
+    assert.ok(pkg.engines && pkg.engines.node, name + ": engines.node ausente");
+    assert.ok(!/\d+/.exec(pkg.engines.node) || Number(/\d+/.exec(pkg.engines.node)[0]) >= 22, name + ": engines.node < 22 (" + pkg.engines.node + ")");
+  }
+  const nvmrc = fs.readFileSync(path.join(root, ".nvmrc"), "utf8").trim();
+  assert.ok(Number(nvmrc) >= 22, ".nvmrc deve ser >= 22 (atual: " + nvmrc + ")");
+});
