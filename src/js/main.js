@@ -8,6 +8,7 @@ import { printOrder } from "./utils/receipt.js";
 import { formatBRL } from "./utils/money.js";
 import { qs } from "./utils/dom.js";
 import { loadInitialData } from "./bootstrap.js";
+import { applyViewVisibility } from "./navigation.js";
 
 const api = createApiClient(API_BASE_URL);
 let currentView = "mesas";
@@ -43,10 +44,7 @@ async function refreshAll({ preserveOrder = false } = {}) {
 
 async function showView(view) {
   currentView = view;
-  for (const name of ["mesas", "produtos", "caixa"]) {
-    qs("#view-" + name).hidden = name !== view;
-    qs("#nav-" + name).classList.toggle("active", name === view);
-  }
+  applyViewVisibility(document, view);
   if (view === "produtos") { produtos.renderCategories(); produtos.renderProducts(); }
   if (view === "caixa") {
     try { await caixa.refresh(); } catch (error) { showToast(error.message, true); }
