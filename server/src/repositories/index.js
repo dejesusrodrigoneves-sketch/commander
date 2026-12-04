@@ -1,10 +1,10 @@
 export function createRepositories() {
   return {
     tables: {
-      list: (db) => db.query("select t.id, t.number, o.id as open_order_id, coalesce(sum(oi.line_total), 0) as open_total, coalesce(sum(oi.quantity), 0)::int as open_items from dining_tables t left join orders o on o.table_id = t.id and o.status = 'open' left join order_items oi on oi.order_id = o.id group by t.id, t.number, o.id order by t.number"),
+      list: (db) => db.query("select t.id, t.number, t.label, o.id as open_order_id, coalesce(sum(oi.line_total), 0) as open_total, coalesce(sum(oi.quantity), 0)::int as open_items from dining_tables t left join orders o on o.table_id = t.id and o.status = 'open' left join order_items oi on oi.order_id = o.id group by t.id, t.number, o.id order by t.number"),
       getById: (db, id) => db.query("select * from dining_tables where id = $1", [id]),
       lockById: (db, id) => db.query("select * from dining_tables where id = $1 for update", [id]),
-      create: (db, number) => db.query("insert into dining_tables (number) values ($1) returning *", [number]),
+      create: (db, number, label) => db.query("insert into dining_tables (number, label) values ($1, $2) returning *", [number, label ?? null]),
       remove: (db, id) => db.query("delete from dining_tables where id = $1 returning id", [id]),
       hasOpenOrder: (db, id) => db.query("select 1 from orders where table_id = $1 and status = 'open'", [id])
     },
@@ -13,9 +13,9 @@ export function createRepositories() {
       lockById: (db, id) => db.query("select * from orders where id = $1 for update", [id]),
       listOpen: (db) => db.query("select * from orders where status = 'open' for update"),
       getOpenByTable: (db, tableId) => db.query("select * from orders where table_id = $1 and status = 'open'", [tableId]),
-      create: (db, { tableId, tableNumber }) => db.query(
-        "insert into orders (table_id, table_number, status, opened_at) values ($1, $2, 'open', now()) returning *",
-        [tableId, tableNumber]
+      create: (db, { tableId, tableNumber, customerName }) => db.query(
+        "insert into orders (table_id, table_number, customer_name, status, opened_at) values ($1, $2, $3, 'open', now()) returning *",
+        [tableId, tableNumber, customerName ?? null]
       ),
       close: (db, id, { paymentMethod, total, subtotal, surcharge, cashRegisterId }) => db.query(
         "update orders set status = 'closed', payment_method = $2, total = $3, subtotal = $4, surcharge = $5, cash_register_id = $6, closed_at = now(), updated_at = now() where id = $1 returning *",

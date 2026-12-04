@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { JSDOM } from "jsdom";
+import { createMesasView } from "../js/views/mesas.js";
+
+test("botão Nova mesa abre overlay (sem prompt) e envia numero + nome da pessoa", async () => {
+  const dom = new JSDOM(fs.readFileSync("index.html", "utf8"), { url: "http://localhost/" });
+  globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.FormData = dom.window.FormData;
+  let prompted = false;
+  globalThis.prompt = () => { prompted = true; return null; };
+  const state = { tables: [{ id: "t1", number: 5, openOrderId: null, openTotal: 0, openItems: 0 }], products: [], categories: [], order: null, selectedCategory: "Todos", catalogSearch: "" };
+  let sent;
+  const api = { createTable: async body => { sent = body; return { id: "t2" }; }, getOrder: async () => null };
+  const view = createMesasView({ api, state, refreshAll: async () => {}, showToast: () => {}, printOrder: () => {} });
+  view.renderTables();
+  document.querySelector("#btn-add-table").click();
+  await new Promise(r => setTimeout(r, 0));
+  const overlay = document.querySelector("#table-overlay");
+  assert.ok(overlay, "overlay #table-overlay ausente no index.html");
+  assert.equal(overlay.hidden, false, "overlay não abriu");
+  assert.equal(prompted, false, "não deve usar window.prompt");
+  document.querySelector("#table-number").value = "6";
+  document.querySelector("#table-label").value = "Ana";
+  document.querySelector("#table-form").dispatchEvent(new dom.window.Event("submit", { cancelable: true }));
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(sent, { number: 6, label: "Ana" });
+  assert.equal(overlay.hidden, true, "overlay não fechou após submit");
+  dom.window.close();
+});

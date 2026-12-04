@@ -53,6 +53,8 @@ async function showView(view) {
   }
 }
 
+qs("#btn-go-cash").addEventListener("click", () => showView("caixa"));
+
 for (const view of ["mesas", "produtos", "caixa"]) {
   qs("#nav-" + view).addEventListener("click", () => showView(view));
 }

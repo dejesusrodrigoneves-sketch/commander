@@ -161,6 +161,24 @@
     </section>
   </div>
 
+  <div id="table-overlay" class="overlay" hidden>
+    <form class="modal" id="table-form">
+      <div class="modal-header">
+        <h2>Nova mesa</h2>
+        <button type="button" class="close" id="table-close">×</button>
+      </div>
+      <div class="field">
+        <label for="table-number">Número da mesa</label>
+        <input id="table-number" name="number" type="number" min="1" step="1" required>
+      </div>
+      <div class="field">
+        <label for="table-label">Nome da pessoa</label>
+        <input id="table-label" name="label" maxlength="100" placeholder="Ex.: Ana (aparece na comanda)">
+      </div>
+      <button class="btn btn-primary" type="submit">Criar mesa</button>
+    </form>
+  </div>
+
   <div id="product-overlay" class="overlay" hidden>
     <form class="modal product-modal" id="product-form">
       <div class="modal-header">

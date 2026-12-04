@@ -7,7 +7,7 @@ export function renderTableCard(table) {
   return `
     <article class="table-card ${busy ? "busy" : "free"}">
       <button class="table-open" data-table-id="${escapeHTML(table.id)}" aria-label="Abrir Mesa ${table.number}">
-        <span class="table-number">Mesa ${table.number}</span>
+        <span class="table-number">Mesa ${table.number}${table.label ? " · " + escapeHTML(table.label) : ""}</span>
         <span class="status-badge ${busy ? "busy" : "free"}">${busy ? "Em consumo" : "Livre"}</span>
         <span class="table-meta">${busy ? `${quantity} ${quantity === 1 ? "item" : "itens"} · aberta` : "Pronta para receber"}</span>
         <strong>${formatBRL(table.openTotal || 0)}</strong>
@@ -86,7 +86,7 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
     const order = state.order;
     if (!order) return;
     const title = qs("#order-title");
-    if (title) title.textContent = `Mesa ${order.tableNumber}`;
+    if (title) title.textContent = `Mesa ${order.tableNumber}${order.customerName ? " · " + order.customerName : ""}`;
     const opened = qs("#order-opened");
     if (opened && order.openedAt) {
       const diff = Math.round((Date.now() - new Date(order.openedAt).getTime()) / 60000);
@@ -171,13 +171,26 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
     }
   });
 
-  qs("#btn-add-table").addEventListener("click", async () => {
+  const tableOverlay = qs("#table-overlay");
+  const tableForm = qs("#table-form");
+  const closeTableOverlay = () => { tableOverlay.hidden = true; document.body.classList.remove("modal-open"); };
+  qs("#btn-add-table").addEventListener("click", () => {
     const highest = state.tables.reduce((max,t) => Math.max(max, Number(t.number) || 0), 0);
-    const answer = prompt("Número da nova mesa:", String(highest + 1));
-    if (answer === null) return;
+    qs("#table-number").value = String(highest + 1);
+    qs("#table-label").value = "";
+    tableOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    qs("#table-number").focus();
+  });
+  qs("#table-close").addEventListener("click", closeTableOverlay);
+  tableOverlay.addEventListener("click", event => { if (event.target === tableOverlay) closeTableOverlay(); });
+  tableForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(tableForm));
     try {
-      await api.createTable({ number: Number(answer) });
+      await api.createTable({ number: Number(data.number), label: data.label || undefined });
       showToast("Mesa criada.");
+      closeTableOverlay();
       await refreshAll();
     } catch (error) { showToast(error.message, true); }
   });

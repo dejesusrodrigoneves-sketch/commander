@@ -4,15 +4,15 @@ export function createTablesService({ pool, repos }) {
   return {
     async list() {
       const { rows } = await repos.tables.list(pool);
-      return rows.map(row => ({ id: row.id, number: row.number, openOrderId: row.open_order_id, openTotal: Number(row.open_total), openItems: row.open_items }));
+      return rows.map(row => ({ id: row.id, number: row.number, label: row.label ?? null, openOrderId: row.open_order_id, openTotal: Number(row.open_total), openItems: row.open_items }));
     },
-    async create({ number }) {
+    async create({ number, label }) {
       const n = Number(number);
       if (!Number.isInteger(n) || n <= 0) {
         throw httpError(400, "invalid_table_number", "Numero da mesa deve ser inteiro positivo");
       }
       try {
-        const { rows } = await repos.tables.create(pool, n);
+        const { rows } = await repos.tables.create(pool, n, typeof label === "string" ? label.trim().slice(0, 100) || null : null);
         return rows[0];
       } catch (e) {
         if (e.code === "23505") throw httpError(409, "table_number_taken", "Ja existe uma mesa com esse numero");

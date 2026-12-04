@@ -19,6 +19,7 @@ function serializeOrder(order, items, extra = {}) {
     id: order.id,
     tableId: order.table_id,
     tableNumber: order.table_number,
+    customerName: order.customer_name ?? null,
     cashRegisterId: order.cash_register_id,
     status: order.status,
     paymentMethod: order.payment_method,
@@ -78,7 +79,7 @@ function createOrdersService_internal({ pool, repos }) {
       if (!table) throw httpError(404, "table_not_found", "Mesa nao encontrada");
       const existing = await repos.orders.getOpenByTable(client, tableId);
       if (existing.rowCount > 0) throw httpError(409, "order_already_open", "Mesa ja possui comanda aberta");
-      const order = (await repos.orders.create(client, { tableId, tableNumber: table.number })).rows[0];
+      const order = (await repos.orders.create(client, { tableId, tableNumber: table.number, customerName: table.label ?? null })).rows[0];
       return serializeOrder(order, []);
     }),
     get: (id) => getOrderWithItems(pool, id),

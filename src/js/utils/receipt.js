@@ -15,7 +15,8 @@ export function buildReceiptHtml(order, { barName = "Meu Bar" } = {}) {
   return `
     <article class="receipt">
       <h1>${escapeHTML(barName)}</h1>
-      <p><strong>MESA ${String(order.tableNumber).padStart(2,"0")}</strong></p>
+      <p><strong>MESA ${String(order.tableNumber).padStart(2,"0")}</strong>${order.customerName ? " · " + escapeHTML(order.customerName) : ""}</p>
+      ${order.customerName ? `<p>Cliente: ${escapeHTML(order.customerName)}</p>` : ""}
       <p>${formatDateTimeSaoPaulo(date)}</p>
       <p>${status}</p>
       <hr>
