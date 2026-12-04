@@ -204,7 +204,7 @@ export async function authRoutes(app) {
     }
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: '${process.env.VITE_API_URL || 'https://commander.dejesusrodrigoneves.workers.dev'}/reset-password',
+        redirectTo: `${process.env.VITE_API_URL || 'https://commander.dejesusrodrigoneves.workers.dev'}/reset-password`,
       });
       if (error) {
         reply.code(400).send({ error: { code: 'reset_error', message: error.message } });
