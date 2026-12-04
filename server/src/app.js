@@ -10,8 +10,11 @@ import { cashRoutes } from "./routes/cash.js";
 import { catalogRoutes } from "./routes/catalog.js";
 import { importsRoutes } from "./routes/imports.js";
 import { statsRoutes } from "./routes/stats.js";
+import { authRoutes } from "./routes/auth.js";
 
 export async function createApp(deps = {}) {
+  console.log("[app] iniciando aplicação...");
+  console.log("[app] allowedOrigins:", deps.config?.allowedOrigins);
   const app = Fastify({ logger: false });
   app.decorate("config", deps.config);
   app.decorate("pool", deps.pool);
@@ -20,11 +23,13 @@ export async function createApp(deps = {}) {
 
   await app.register(helmet);
   const origins = deps.config?.allowedOrigins ?? true;
-  await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true });
+  await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true, credentials: true });
+  console.log("[app] CORS configurado com credentials: true, origens:", origins);
   await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   app.setNotFoundHandler((request, reply) => {
+    console.log("[app] 404 rota não encontrada:", request.method, request.url, "origem:", request.headers.origin);
     reply.status(404).send({ error: { code: "not_found", message: "Rota nao encontrada" } });
   });
 
@@ -65,5 +70,7 @@ export async function createApp(deps = {}) {
   await app.register(catalogRoutes, { prefix: "/api" });
   await app.register(importsRoutes, { prefix: "/api" });
   await app.register(statsRoutes, { prefix: "/api" });
+  await app.register(authRoutes, { prefix: "/api" });
+  console.log("[app] rotas de autenticação registradas em /api/auth");
   return app;
 }

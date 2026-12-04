@@ -16,14 +16,28 @@ let currentView = "mesas";
 let currentUser = null;
 
 async function initAuth() {
+  console.log("[main] initAuth() iniciado");
   try {
     const data = await me();
     currentUser = data.user;
+    console.log("[main] usuário autenticado:", currentUser.email, "role:", currentUser.role, "empresaId:", currentUser.empresaId);
     return true;
   } catch (e) {
+    console.log("[main] initAuth falhou (usuário não autenticado):", e.message);
     currentUser = null;
+    showLoginView();
     return false;
   }
+}
+
+function showLoginView() {
+  document.querySelector("#view-mesas").hidden = true;
+  document.querySelector("#view-produtos").hidden = true;
+  document.querySelector("#view-caixa").hidden = true;
+  document.querySelector("#view-login").hidden = false;
+  document.querySelector("#view-login").classList.add("active");
+  document.querySelector("nav.main-nav").hidden = true;
+  console.log("[main] tela de login exibida");
 }
 
 function requireAuth() {
@@ -80,6 +94,11 @@ async function refreshAll({ preserveOrder = false } = {}) {
 }
 
 async function showView(view) {
+  if (!currentUser) {
+    console.log("[main] showView bloqueado: usuário não autenticado, tentativa de acessar:", view);
+    showLoginView();
+    return;
+  }
   currentView = view;
   applyViewVisibility(document, view);
   if (view === "produtos") { produtos.renderCategories(); produtos.renderProducts(); }
@@ -91,6 +110,7 @@ async function showView(view) {
 qs("#btn-go-cash").addEventListener("click", () => showView("caixa"));
 
 qs("#btn-logout").addEventListener("click", async () => {
+  console.log("[main] clicou em logout");
   await logout();
   currentUser = null;
   document.querySelector("#view-mesas").hidden = true;
@@ -108,6 +128,7 @@ qs("#login-form").addEventListener("submit", async event => {
   const errorEl = document.querySelector("#login-error");
   errorEl.hidden = true;
   try {
+    console.log("[main] tentativa de login:", email);
     await auth.login(email, password);
     currentUser = await me();
     showAuthenticatedView();
@@ -161,6 +182,7 @@ initAuth().then(ok => {
       qs("#tables").innerHTML = '<div class="empty">API indisponível. Tente recarregar a página.</div>';
     });
   } else {
-    showAuthenticatedView();
+    console.log("[main] usuário não autenticado, mostrando login");
+    showLoginView();
   }
 });
