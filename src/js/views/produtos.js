@@ -1,6 +1,7 @@
 import { escapeHTML, qs } from "../utils/dom.js";
 import { formatBRL } from "../utils/money.js";
 import { compressProductImage } from "../utils/image.js";
+import { createOverlayController } from "../overlay.js";
 
 export function renderCategoryAdmin(category) {
   return `<div class="category-admin-row">
@@ -19,8 +20,8 @@ export function renderProductRow(product, categoryName) {
       ${product.imageUrl ? `<img class="product-thumb" src="${escapeHTML(product.imageUrl)}" alt="${escapeHTML(product.name)}" loading="lazy">` : '<span class="product-thumb product-thumb-empty">Sem foto</span>'}
       <div><strong>${escapeHTML(product.name)}</strong><small>${product.active ? "Disponível" : "Indisponível"}</small></div>
     </div>
-    <span>${escapeHTML(categoryName)}</span>
-    <strong>${formatBRL(product.price)}</strong>
+    <span class="product-category">${escapeHTML(categoryName)}</span>
+    <strong class="product-price">${formatBRL(product.price)}</strong>
     <div class="product-actions">
       <button class="icon-btn" data-product-action="toggle" data-id="${product.id}">${product.active ? "Desativar" : "Ativar"}</button>
       <button class="icon-btn" data-product-action="edit" data-id="${product.id}">Editar</button>
@@ -32,6 +33,24 @@ export function renderProductRow(product, categoryName) {
 export function createProdutosView({ api, state, refreshAll, showToast }) {
   const overlay = qs("#product-overlay");
   let search = "";
+
+  // Overlay de categoria (criar/editar) — sem window.prompt, com validação e foco restaurado
+  const categoryController = createOverlayController({
+    overlay: qs("#category-overlay"),
+    form: qs("#category-form"),
+    input: qs("#category-name"),
+    errorEl: qs("#category-error"),
+    submitBtn: qs("#category-save"),
+    titleEl: qs("#category-form-title"),
+    onSubmit: async ({ name, id }) => {
+      if (id) await api.updateCategory(id, { name });
+      else await api.createCategory({ name });
+      showToast(id ? "Categoria atualizada." : "Categoria criada.");
+      await refresh();
+    }
+  });
+  qs("#category-close").addEventListener("click", () => categoryController.close());
+  qs("#category-cancel").addEventListener("click", () => categoryController.close());
 
   function categoryName(product) {
     return state.categories.find(c => c.id === product.categoryId)?.name || "Sem categoria";
@@ -56,19 +75,7 @@ export function createProdutosView({ api, state, refreshAll, showToast }) {
       product.name.toLocaleLowerCase("pt-BR").includes(term) || categoryName(product).toLocaleLowerCase("pt-BR").includes(term)
     );
     qs("#products-list").innerHTML = filtered.length
-      ? filtered.map(p => `<div class="product-row">
-        <div class="product-identity">
-          ${p.imageUrl ? `<img class="product-thumb" src="${escapeHTML(p.imageUrl)}" alt="${escapeHTML(p.name)}" loading="lazy">` : '<span class="product-thumb product-thumb-empty">Sem foto</span>'}
-          <div><strong>${escapeHTML(p.name)}</strong><small>${p.active ? "Disponível" : "Indisponível"}</small></div>
-        </div>
-        <span>${escapeHTML(categoryName(p))}</span>
-        <strong>${formatBRL(p.price)}</strong>
-        <div class="product-actions">
-          <button class="icon-btn" data-product-action="toggle" data-id="${p.id}">${p.active ? "Desativar" : "Ativar"}</button>
-          <button class="icon-btn" data-product-action="edit" data-id="${p.id}">Editar</button>
-          <button class="icon-btn" data-product-action="delete" data-id="${p.id}">Excluir</button>
-        </div>
-      </div>`).join("")
+      ? filtered.map(p => renderProductRow(p, categoryName(p))).join("")
       : '<div class="empty">Nenhum produto encontrado.</div>';
   }
 
@@ -109,11 +116,8 @@ export function createProdutosView({ api, state, refreshAll, showToast }) {
 
   qs("#product-search").addEventListener("input", event => { search = event.target.value; renderProducts(); });
   qs("#btn-new-product").addEventListener("click", () => openForm());
-  qs("#btn-new-category").addEventListener("click", async () => {
-    const name = prompt("Nome da nova categoria:");
-    if (name === null) return;
-    try { await api.createCategory({ name }); showToast("Categoria criada."); await refresh(); }
-    catch (error) { showToast(error.message, true); }
+  qs("#btn-new-category").addEventListener("click", () => {
+    categoryController.open("create", { title: "Nova categoria", value: "" });
   });
   qs("#product-close").addEventListener("click", () => { overlay.hidden = true; document.body.classList.remove("modal-open"); });
   qs("#product-cancel").addEventListener("click", () => { overlay.hidden = true; document.body.classList.remove("modal-open"); });
@@ -127,9 +131,8 @@ export function createProdutosView({ api, state, refreshAll, showToast }) {
     if (!category) return;
     try {
       if (button.dataset.categoryAction === "edit") {
-        const name = prompt("Novo nome da categoria:", category.name);
-        if (name === null) return;
-        await api.updateCategory(category.id, { name });
+        categoryController.open("edit", { title: "Editar categoria", value: category.name, id: category.id });
+        return;
       } else if (button.dataset.categoryAction === "toggle") {
         await api.updateCategory(category.id, { active: !category.active });
       } else if (button.dataset.categoryAction === "delete") {

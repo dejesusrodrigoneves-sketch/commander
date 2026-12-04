@@ -179,6 +179,24 @@
     </form>
   </div>
 
+  <div id="category-overlay" class="overlay" hidden>
+    <form class="modal" id="category-form" novalidate>
+      <div class="modal-header">
+        <h2 id="category-form-title">Nova categoria</h2>
+        <button type="button" class="close" id="category-close">×</button>
+      </div>
+      <div class="field">
+        <label for="category-name">Nome da categoria</label>
+        <input id="category-name" name="name" maxlength="60" required placeholder="Ex.: Bebidas">
+        <small class="field-error" id="category-error" hidden></small>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="category-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="category-save">Salvar</button>
+      </div>
+    </form>
+  </div>
+
   <div id="product-overlay" class="overlay" hidden>
     <form class="modal product-modal" id="product-form">
       <div class="modal-header">
