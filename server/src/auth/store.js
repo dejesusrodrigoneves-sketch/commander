@@ -1,40 +1,40 @@
 // Redis store para sessões server-side.
 // Se Redis estiver indisponível, todas as operações lançam erro — nunca permitem bypass de sessão.
-import { createClient, RedisClientType } from "redis";
-import { hashSessionId, encryptTokens, decryptTokens, SessionData } from "./session.js";
+import { createClient } from 'redis';
+import { hashSessionId, encryptTokens, decryptTokens, SessionData } from './session.js';
 
-let client: RedisClientType | null = null;
+let client = null;
 let clientReady = false;
 
-export function createRedisClient(url: string): RedisClientType {
+export function createRedisClient(url) {
   if (client) return client;
   client = createClient({ url });
-  client.on("error", (err) => {
+  client.on('error', (err) => {
     clientReady = false;
-    console.error("[redis] erro:", err.message);
+    console.error('[redis] erro:', err.message);
   });
-  client.on("connect", () => {
+  client.on('connect', () => {
     clientReady = true;
   });
   client.connect().catch((err) => {
     clientReady = false;
-    console.error("[redis] falha ao conectar:", err.message);
+    console.error('[redis] falha ao conectar:', err.message);
   });
   return client;
 }
 
-export function isRedisReady(): boolean {
+export function isRedisReady() {
   return clientReady && client !== null;
 }
 
-function requireRedis(): RedisClientType {
+function requireRedis() {
   if (!client || !clientReady) {
-    throw new Error("Redis indisponível: sessão não pode ser aberta");
+    throw new Error('Redis indisponível: sessão não pode ser aberta');
   }
   return client;
 }
 
-export async function saveSession(sessionId: string, data: SessionData, ttlSeconds: number): Promise<void> {
+export async function saveSession(sessionId, data, ttlSeconds) {
   const redis = requireRedis();
   const key = `sess:${hashSessionId(sessionId)}`;
   const value = encryptTokens({
@@ -42,12 +42,12 @@ export async function saveSession(sessionId: string, data: SessionData, ttlSecon
     refresh_token: data.supabaseRefreshToken,
     expires_in: Math.floor((data.expiresAt - Date.now()) / 1000),
     expires_at: data.expiresAt,
-  } as any);
+  });
   await redis.set(key, value, { EX: ttlSeconds });
   await redis.hset(`sess:meta:${hashSessionId(sessionId)}`, {
     userId: data.userId,
     email: data.email,
-    empresaId: data.empresaId ?? "",
+    empresaId: data.empresaId ?? '',
     role: data.role,
     mfaVerified: String(data.mfaVerified),
     createdAt: String(data.createdAt),
@@ -56,7 +56,7 @@ export async function saveSession(sessionId: string, data: SessionData, ttlSecon
   await redis.expire(`sess:meta:${hashSessionId(sessionId)}`, ttlSeconds);
 }
 
-export async function getSession(sessionId: string): Promise<SessionData | null> {
+export async function getSession(sessionId) {
   const redis = requireRedis();
   const key = `sess:${hashSessionId(sessionId)}`;
   const raw = await redis.get(key);
@@ -74,23 +74,23 @@ export async function getSession(sessionId: string): Promise<SessionData | null>
     userId: meta.userId,
     email: meta.email,
     empresaId: meta.empresaId || null,
-    role: meta.role as "admin" | "funcionario",
+    role: meta.role,
     supabaseAccessToken: tokens.access_token,
     supabaseRefreshToken: tokens.refresh_token,
     createdAt: Number(meta.createdAt),
     expiresAt: Number(meta.expiresAt),
-    mfaVerified: meta.mfaVerified === "true",
+    mfaVerified: meta.mfaVerified === 'true',
   };
 }
 
-export async function deleteSession(sessionId: string): Promise<void> {
+export async function deleteSession(sessionId) {
   const redis = requireRedis();
   const hash = hashSessionId(sessionId);
   await redis.del(`sess:${hash}`);
   await redis.del(`sess:meta:${hash}`);
 }
 
-export async function touchSession(sessionId: string, ttlSeconds: number): Promise<void> {
+export async function touchSession(sessionId, ttlSeconds) {
   const redis = requireRedis();
   const hash = hashSessionId(sessionId);
   const exists = await redis.exists(`sess:${hash}`);
