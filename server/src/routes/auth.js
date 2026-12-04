@@ -128,4 +128,93 @@ export async function authRoutes(app) {
     }
     reply.send({ message: 'MFA desabilitado' });
   });
+
+  // GET /api/auth/identities - listar identidades vinculadas
+  app.get('/identities', { preHandler: [requireAuth] }, async (req, reply) => {
+    const { data, error } = await supabase.auth.getUser();
+    if (error) {
+      reply.code(401).send({ error: { code: 'invalid_session', message: 'Sessão inválida' } });
+      return;
+    }
+    const identities = data.user.identities || [];
+    reply.send({
+      identities: identities.map(i => ({
+        provider: i.provider,
+        provider_id: i.provider_id,
+        identity_id: i.identity_id,
+        email: i.email,
+        created_at: i.created_at,
+      })),
+    });
+  });
+
+  // POST /api/auth/register - cadastrar novo usuário
+  app.post('/register', async (req, reply) => {
+    const { email, password, name } = req.body;
+    if (!email || !password) {
+      reply.code(400).send({ error: { code: 'invalid_body', message: 'Email e senha são obrigatórios' } });
+      return;
+    }
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { name: name || '' },
+        },
+      });
+      if (error) {
+        reply.code(400).send({ error: { code: 'signup_error', message: error.message } });
+        return;
+      }
+      if (!data.user) {
+        reply.code(500).send({ error: { code: 'signup_error', message: 'Não foi possível criar o usuário' } });
+        return;
+      }
+      // Criar perfil na tabela usuarios
+      const { error: profileError } = await supabase
+        .from('usuarios')
+        .insert({
+          id: data.user.id,
+          email: data.user.email,
+          nome: name || data.user.email.split('@')[0],
+          role: 'funcionario',
+          empresa_id: null,
+          mfa_enabled: false,
+        });
+      if (profileError) {
+        console.error('[auth/register] erro ao criar perfil:', profileError);
+      }
+      reply.send({
+        user: { id: data.user.id, email: data.user.email, nome: name || data.user.email.split('@')[0] },
+        message: 'Usuário cadastrado com sucesso. Verifique seu email para confirmar a conta.',
+      });
+    } catch (err) {
+      console.error('[auth/register] erro:', err);
+      reply.code(500).send({ error: { code: 'signup_error', message: 'Erro ao cadastrar usuário' } });
+    }
+  });
+
+  // POST /api/auth/reset-password - enviar email de reset de senha
+  app.post('/reset-password', async (req, reply) => {
+    const { email } = req.body;
+    if (!email) {
+      reply.code(400).send({ error: { code: 'invalid_body', message: 'Email é obrigatório' } });
+      return;
+    }
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: '${process.env.VITE_API_URL || 'https://commander.dejesusrodrigoneves.workers.dev'}/reset-password',
+      });
+      if (error) {
+        reply.code(400).send({ error: { code: 'reset_error', message: error.message } });
+        return;
+      }
+      reply.send({ message: 'Se o email estiver cadastrado, você receberá instruções para redefinir sua senha.' });
+    } catch (err) {
+      console.error('[auth/reset-password] erro:', err);
+      reply.code(500).send({ error: { code: 'reset_error', message: 'Erro ao processar reset de senha' } });
+    }
+  });
+
 }

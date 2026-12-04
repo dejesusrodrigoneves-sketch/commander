@@ -74,6 +74,22 @@ export async function listCompanies() {
   return request("/api/companies");
 }
 
+
+export async function register(email, password, name) {
+  console.log("[auth] register chamado:", email);
+  return request("/api/auth/register", {
+    method: "POST",
+    body: { email, password, name },
+  });
+}
+
+export async function resetPassword(email) {
+  console.log("[auth] resetPassword chamado:", email);
+  return request("/api/auth/reset-password", {
+    method: "POST",
+    body: { email },
+  });
+}
 export const auth = {
   login,
   logout,
@@ -82,5 +98,7 @@ export const auth = {
   mfaEnable,
   mfaDisable,
   createCompany,
+  register,
+  resetPassword,
   listCompanies,
 };
