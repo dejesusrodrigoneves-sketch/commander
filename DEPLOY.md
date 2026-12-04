@@ -67,3 +67,31 @@ npm run dev                   # frontend em http://localhost:5173 com proxy /api
 npm run dev --prefix server   # backend em http://localhost:3000 (precisa do .env)
 ```
 `VITE_API_URL` unset em dev → fallback `http://localhost:3000` (ver `src/js/config.js`).
+
+
+## Variáveis de ambiente — Autenticação e Segurança
+
+### Backend (Railway)
+```
+DATABASE_URL=postgresql://...
+SUPABASE_URL=https://<projeto>.supabase.co
+SUPABASE_ANON_KEY=<chave anon pública>
+SUPABASE_SERVICE_ROLE_KEY=<chave service_role — NUNCA no frontend>
+REDIS_URL=rediss://<usuario>:<senha>@<host>:<porta>
+SESSION_SECRET=<chave aleatória 32+ bytes>
+ENCRYPTION_KEY=<chave aleatória 32 bytes hex para AES-256-GCM>
+ALLOWED_ORIGINS=https://commander.dejesusrodrigoneves.workers.dev,http://localhost:5173
+NODE_ENV=production
+PORT=3000
+```
+
+### Frontend (Cloudflare Pages)
+```
+VITE_API_URL=https://<api>.up.railway.app
+```
+
+### Passos para criar o primeiro admin-mestre
+1. Após o deploy, acesse o Supabase Auth e crie o primeiro usuário com role "admin".
+2. Vincule esse usuário a uma empresa (ou crie a empresa primeiro via endpoint /api/companies como admin-mestre).
+3. O admin-mestre pode ver todas as empresas e cadastrar novas empresas via endpoint /api/companies.
+```

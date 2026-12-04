@@ -8,10 +8,47 @@ import { printOrder } from "./utils/receipt.js";
 import { formatBRL } from "./utils/money.js";
 import { qs } from "./utils/dom.js";
 import { loadInitialData } from "./bootstrap.js";
+import { auth, me, logout } from "./auth.js";
 import { applyViewVisibility } from "./navigation.js";
 
 const api = createApiClient(API_BASE_URL);
 let currentView = "mesas";
+let currentUser = null;
+
+async function initAuth() {
+  try {
+    const data = await me();
+    currentUser = data.user;
+    return true;
+  } catch (e) {
+    currentUser = null;
+    return false;
+  }
+}
+
+function requireAuth() {
+  if (!currentUser) {
+    document.querySelector("#view-mesas").hidden = true;
+    document.querySelector("#view-produtos").hidden = true;
+    document.querySelector("#view-caixa").hidden = true;
+    document.querySelector("#view-login").hidden = false;
+    document.querySelector("#view-login").classList.add("active");
+    document.querySelector("nav.main-nav").hidden = true;
+    return false;
+  }
+  return true;
+}
+
+function showAuthenticatedView() {
+  document.querySelector("#view-login").hidden = true;
+  document.querySelector("#view-register-company").hidden = true;
+  document.querySelector("nav.main-nav").hidden = false;
+  if (!currentView || document.querySelector("#view-" + currentView).hidden) {
+    currentView = "mesas";
+  }
+  applyViewVisibility(document, currentView);
+}
+
 let toastTimer;
 
 function showToast(message, isError = false) {
@@ -53,11 +90,77 @@ async function showView(view) {
 
 qs("#btn-go-cash").addEventListener("click", () => showView("caixa"));
 
+qs("#btn-logout").addEventListener("click", async () => {
+  await logout();
+  currentUser = null;
+  document.querySelector("#view-mesas").hidden = true;
+  document.querySelector("#view-produtos").hidden = true;
+  document.querySelector("#view-caixa").hidden = true;
+  document.querySelector("#view-login").hidden = false;
+  document.querySelector("#view-login").classList.add("active");
+  document.querySelector("nav.main-nav").hidden = true;
+});
+
+qs("#login-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const email = document.querySelector("#login-email").value;
+  const password = document.querySelector("#login-password").value;
+  const errorEl = document.querySelector("#login-error");
+  errorEl.hidden = true;
+  try {
+    await auth.login(email, password);
+    currentUser = await me();
+    showAuthenticatedView();
+    await refreshAll();
+  } catch (err) {
+    errorEl.hidden = false;
+    errorEl.textContent = err.message || "Falha ao fazer login";
+  }
+});
+
+qs("#btn-register-company").addEventListener("click", () => {
+  document.querySelector("#view-login").hidden = true;
+  document.querySelector("#view-register-company").hidden = false;
+  document.querySelector("#view-register-company").classList.add("active");
+});
+
+qs("#btn-back-to-login").addEventListener("click", () => {
+  document.querySelector("#view-register-company").hidden = true;
+  document.querySelector("#view-login").hidden = false;
+  document.querySelector("#view-login").classList.add("active");
+});
+
+qs("#register-company-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const email = document.querySelector("#reg-email").value;
+  const password = document.querySelector("#reg-password").value;
+  const name = document.querySelector("#reg-name").value;
+  const errorEl = document.querySelector("#reg-error");
+  errorEl.hidden = true;
+  try {
+    await auth.createCompany(name);
+    await auth.login(email, password);
+    currentUser = await me();
+    showAuthenticatedView();
+    await refreshAll();
+  } catch (err) {
+    errorEl.hidden = false;
+    errorEl.textContent = err.message || "Falha ao criar empresa";
+  }
+});
+
 for (const view of ["mesas", "produtos", "caixa"]) {
   qs("#nav-" + view).addEventListener("click", () => showView(view));
 }
 
-refreshAll().catch(error => {
-  showToast("Não foi possível conectar à API. Verifique se o backend está em execução. " + error.message, true);
-  qs("#tables").innerHTML = '<div class="empty">API indisponível. Tente recarregar a página.</div>';
+initAuth().then(ok => {
+  if (ok) {
+    showAuthenticatedView();
+    refreshAll().catch(error => {
+      showToast("Não foi possível conectar à API. Verifique se o backend está em execução. " + error.message, true);
+      qs("#tables").innerHTML = '<div class="empty">API indisponível. Tente recarregar a página.</div>';
+    });
+  } else {
+    showAuthenticatedView();
+  }
 });

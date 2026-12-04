@@ -21,6 +21,7 @@
       <button id="nav-mesas" class="active" data-screen="mesas"><span class="nav-dot"></span>Mesas</button>
       <button id="nav-produtos" data-screen="produtos">Produtos</button>
       <button id="nav-caixa" data-screen="caixa">Caixa</button>
+      <button id="btn-logout" class="btn btn-outline" style="margin-left: auto;">Sair</button>
     </nav>
     <div class="register-status" id="register-status" hidden>
       <span></span>
@@ -124,6 +125,63 @@
         <div id="import-panel"></div>
       </section>
     </section>
+  
+    <section id="view-login" class="screen" hidden>
+      <div class="page-intro compact">
+        <div>
+          <p class="eyebrow">ENTRADA</p>
+          <h1>BEM-VINDO AO<br>COMMANDER.</h1>
+        </div>
+      </div>
+      <section class="hero-panel" aria-label="Login">
+        <div class="hero-copy">
+          <form id="login-form" class="login-form">
+            <div class="field">
+              <label for="login-email">E-mail</label>
+              <input id="login-email" name="email" type="email" required placeholder="seu@bar.com">
+            </div>
+            <div class="field">
+              <label for="login-password">Senha</label>
+              <input id="login-password" name="password" type="password" required>
+            </div>
+            <button class="btn btn-primary" type="submit">Entrar</button>
+            <p class="login-help" id="login-error" hidden></p>
+          </form>
+          <p class="login-note">Não tem uma empresa? <button class="btn-link" id="btn-register-company">Criar minha empresa</button></p>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-register-company" class="screen" hidden>
+      <div class="page-intro compact">
+        <div>
+          <p class="eyebrow">CADASTRO</p>
+          <h1>CRIAR EMPRESA.</h1>
+        </div>
+      </div>
+      <section class="hero-panel" aria-label="Cadastro empresa">
+        <div class="hero-copy">
+          <form id="register-company-form" class="register-company-form">
+            <div class="field">
+              <label for="reg-email">Seu e-mail</label>
+              <input id="reg-email" name="email" type="email" required placeholder="seu@bar.com">
+            </div>
+            <div class="field">
+              <label for="reg-password">Senha</label>
+              <input id="reg-password" name="password" type="password" required minlength="6">
+            </div>
+            <div class="field">
+              <label for="reg-name">Nome da empresa</label>
+              <input id="reg-name" name="name" type="text" required placeholder="Ex.: Meu Bar Ltda">
+            </div>
+            <button class="btn btn-primary" type="submit">Criar empresa e entrar</button>
+            <p class="login-help" id="reg-error" hidden></p>
+            <p class="login-note">Já tem acesso? <button class="btn-link" id="btn-back-to-login">Fazer login</button></p>
+          </form>
+        </div>
+      </section>
+    </section>
+
   </main>
 
   <div id="order-overlay" class="order-overlay" hidden>
