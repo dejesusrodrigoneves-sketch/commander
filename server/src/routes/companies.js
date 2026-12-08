@@ -48,6 +48,24 @@ export async function companiesRoutes(app) {
 
     const userId = signUpData.user.id;
 
+    // 1b) Auto-confirmar email do usuário (evita 401 no login posterior).
+    // Usa Admin API com Service Role (disponível via app.auth.supabase que foi criado com anon key,
+    // mas para admin operations precisamos do client com service_role).
+    // O app tem access ao config com SUPABASE_SERVICE_ROLE_KEY via app.config.
+    try {
+      const { createClient } = await import('@supabase/supabase-js');
+      const adminClient = createClient(app.config.supabaseUrl, app.config.supabaseServiceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+      const { error: confirmError } = await adminClient.auth.admin.updateUserById(userId, { email_confirm: true });
+      if (confirmError) {
+        console.warn('[companies] falha ao auto-confirmar email:', confirmError.message);
+        // Não falha o onboarding — usuário pode confirmar via email depois
+      }
+    } catch (adminErr) {
+      console.warn('[companies] admin client não disponível para confirmar email:', adminErr.message);
+    }
+
     // 2) Criar empresa + perfil + vínculo em transação no Postgres (pool = owner, bypassa RLS)
     const client = await pool.connect();
     try {
@@ -59,13 +77,25 @@ export async function companiesRoutes(app) {
       );
       const empresa = empRes.rows[0];
 
+      // Idempotência: se email já existe em usuarios (retry após falha anterior), faz UPDATE
       await client.query(
-        'INSERT INTO usuarios (id, email, nome, role, empresa_id, mfa_enabled) VALUES ($1, $2, $3, $4, $5, $6)',
+        `INSERT INTO usuarios (id, email, nome, role, empresa_id, mfa_enabled)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (email) DO UPDATE SET
+             id = EXCLUDED.id,
+             nome = EXCLUDED.nome,
+             role = EXCLUDED.role,
+             empresa_id = EXCLUDED.empresa_id,
+             updated_at = NOW()`,
         [userId, email, nome || name, 'admin', empresa.id, false]
       );
 
+      // Idempotência no vínculo usuario_empresa
       await client.query(
-        'INSERT INTO usuarios_empresas (usuario_id, empresa_id, role_na_empresa) VALUES ($1, $2, $3)',
+        `INSERT INTO usuarios_empresas (usuario_id, empresa_id, role_na_empresa)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (usuario_id, empresa_id) DO UPDATE SET
+             role_na_empresa = EXCLUDED.role_na_empresa`,
         [userId, empresa.id, 'admin']
       );
 
@@ -78,8 +108,17 @@ export async function companiesRoutes(app) {
     } catch (err) {
       await client.query('ROLLBACK');
       console.error('[companies] erro ao criar empresa/usuário:', err);
-      // Tentar limpar usuário Auth se falhou a transação (best effort)
-      try { await supabase.auth.admin.deleteUser(userId); } catch {}
+      // Tentar limpar usuário Auth se falhou a transação (best effort com admin client)
+      try {
+        const { createClient } = await import('@supabase/supabase-js');
+        const adminClient = createClient(app.config.supabaseUrl, app.config.supabaseServiceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        });
+        await adminClient.auth.admin.deleteUser(userId);
+        console.log('[companies] usuário Auth órfao removido:', userId);
+      } catch (cleanupErr) {
+        console.error('[companies] FALHA ao limpar usuário Auth órfao:', cleanupErr.message);
+      }
       reply.code(500).send({ error: { code: 'company_creation_failed', message: 'Erro ao criar empresa' } });
     } finally {
       client.release();

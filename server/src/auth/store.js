@@ -50,10 +50,8 @@ export function createRedisClient(url, options = {}) {
     clientReady = false;
     console.log('[redis] conexão encerrada');
   });
-  client.connect().catch((err) => {
-    clientReady = false;
-    console.error('[redis] falha ao conectar:', err.message);
-  });
+  // REMOVIDO: client.connect().catch(...) — o construtor new Redis(url) já inicia conexão automática.
+  // Chamar connect() segunda vez causava "Redis is already connecting/connected" + loop de ETIMEDOUT.
   return client;
 }
 
@@ -90,7 +88,7 @@ export function requireRedis() {
 
 export async function saveSession(sessionId, data, ttlSeconds) {
   const redis = requireRedis();
-  const key = `sess:${hashSessionId(sessionId)}`;
+  const key = 'sess:' + hashSessionId(sessionId);
   const value = encryptTokens({
     access_token: data.supabaseAccessToken,
     refresh_token: data.supabaseRefreshToken,
@@ -98,7 +96,7 @@ export async function saveSession(sessionId, data, ttlSeconds) {
     expires_at: data.expiresAt,
   });
   await redis.set(key, value, { EX: ttlSeconds });
-  await redis.hset(`sess:meta:${hashSessionId(sessionId)}`, {
+  await redis.hset('sess:meta:' + hashSessionId(sessionId), {
     userId: data.userId,
     email: data.email,
     empresaId: data.empresaId ?? '',
@@ -107,20 +105,20 @@ export async function saveSession(sessionId, data, ttlSeconds) {
     createdAt: String(data.createdAt),
     expiresAt: String(data.expiresAt),
   });
-  await redis.expire(`sess:meta:${hashSessionId(sessionId)}`, ttlSeconds);
+  await redis.expire('sess:meta:' + hashSessionId(sessionId), ttlSeconds);
 }
 
 export async function getSession(sessionId) {
   const redis = requireRedis();
-  const key = `sess:${hashSessionId(sessionId)}`;
+  const key = 'sess:' + hashSessionId(sessionId);
   const raw = await redis.get(key);
   if (!raw) return null;
-  const meta = await redis.hgetall(`sess:meta:${hashSessionId(sessionId)}`);
+  const meta = await redis.hgetall('sess:meta:' + hashSessionId(sessionId));
   if (!meta || !meta.expiresAt) return null;
   const now = Date.now();
   if (now >= Number(meta.expiresAt)) {
     await redis.del(key);
-    await redis.del(`sess:meta:${hashSessionId(sessionId)}`);
+    await redis.del('sess:meta:' + hashSessionId(sessionId));
     return null;
   }
   const tokens = decryptTokens(raw);
@@ -140,15 +138,15 @@ export async function getSession(sessionId) {
 export async function deleteSession(sessionId) {
   const redis = requireRedis();
   const hash = hashSessionId(sessionId);
-  await redis.del(`sess:${hash}`);
-  await redis.del(`sess:meta:${hash}`);
+  await redis.del('sess:' + hash);
+  await redis.del('sess:meta:' + hash);
 }
 
 export async function touchSession(sessionId, ttlSeconds) {
   const redis = requireRedis();
   const hash = hashSessionId(sessionId);
-  const exists = await redis.exists(`sess:${hash}`);
+  const exists = await redis.exists('sess:' + hash);
   if (exists === 0) return;
-  await redis.expire(`sess:${hash}`, ttlSeconds);
-  await redis.expire(`sess:meta:${hash}`, ttlSeconds);
+  await redis.expire('sess:' + hash, ttlSeconds);
+  await redis.expire('sess:meta:' + hash, ttlSeconds);
 }

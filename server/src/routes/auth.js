@@ -34,6 +34,12 @@ export async function authRoutes(app) {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error || !data.user || !data.session) {
+        // Tratar erro específico de email não confirmado
+        const msg = error?.message || '';
+        if (msg.includes('Email not confirmed') || msg.includes('email_not_confirmed')) {
+          reply.code(401).send({ error: { code: 'email_not_confirmed', message: 'Email não confirmado. Verifique sua caixa de entrada ou solicite novo link de confirmação.' } });
+          return;
+        }
         reply.code(401).send({ error: { code: 'invalid_credentials', message: 'Email ou senha inválidos' } });
         return;
       }
