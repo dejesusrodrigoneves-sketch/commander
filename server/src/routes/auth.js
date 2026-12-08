@@ -1,5 +1,4 @@
 // Rotas de autenticação (BFF).
-import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { createClient } from '@supabase/supabase-js';
 import { createSessionId, makeSessionData } from '../auth/session.js';
 import { createRedisClient, saveSession, getSession, deleteSession } from '../auth/store.js';
@@ -204,7 +203,7 @@ export async function authRoutes(app) {
     }
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${process.env.VITE_API_URL || 'https://commander.dejesusrodrigoneves.workers.dev'}/reset-password`,
+        redirectTo: `${process.env.FRONTEND_URL || 'https://commander.dejesusrodrigoneves.workers.dev'}/reset-password`,
       });
       if (error) {
         reply.code(400).send({ error: { code: 'reset_error', message: error.message } });

@@ -14,9 +14,16 @@ export function hashSessionId(sessionId) {
 
 // --- Criptografia AES-256-GCM para tokens do Supabase no Redis ---
 const ENC_KEY_HEX = process.env.ENCRYPTION_KEY;
-if (!ENC_KEY_HEX || ENC_KEY_HEX.length !== 64) {
-  throw new Error('ENCRYPTION_KEY deve ser uma string hex de 64 caracteres (32 bytes) para AES-256-GCM');
+
+if (
+  typeof ENC_KEY_HEX !== 'string' ||
+  !/^[0-9a-fA-F]{64}$/.test(ENC_KEY_HEX)
+) {
+  throw new Error(
+    'ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais'
+  );
 }
+
 const ENC_KEY = Buffer.from(ENC_KEY_HEX, 'hex');
 
 export function encryptTokens(tokens) {

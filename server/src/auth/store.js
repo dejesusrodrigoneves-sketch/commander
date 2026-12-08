@@ -1,20 +1,29 @@
 // Redis store para sessões server-side.
 // Se Redis estiver indisponível, todas as operações lançam erro — nunca permitem bypass de sessão.
-import { createClient } from 'redis';
-import { hashSessionId, encryptTokens, decryptTokens, SessionData } from './session.js';
+import Redis from 'ioredis';
+import { hashSessionId, encryptTokens, decryptTokens } from './session.js';
 
 let client = null;
 let clientReady = false;
 
 export function createRedisClient(url) {
   if (client) return client;
-  client = createClient({ url });
+  client = new Redis(url);
   client.on('error', (err) => {
     clientReady = false;
     console.error('[redis] erro:', err.message);
   });
   client.on('connect', () => {
+    // 'connect' sozinho não garante que o cliente está pronto para operações
+    console.log('[redis] conectado');
+  });
+  client.on('ready', () => {
     clientReady = true;
+    console.log('[redis] pronto para operações');
+  });
+  client.on('end', () => {
+    clientReady = false;
+    console.log('[redis] conexão encerrada');
   });
   client.connect().catch((err) => {
     clientReady = false;
@@ -24,11 +33,16 @@ export function createRedisClient(url) {
 }
 
 export function isRedisReady() {
-  return clientReady && client !== null;
+  if (!client) return false;
+  // client.status === 'ready' indica que o cliente está pronto para operações (ioredis)
+  if (typeof client.status === 'string') {
+    return client.status === 'ready';
+  }
+  return clientReady;
 }
 
 function requireRedis() {
-  if (!client || !clientReady) {
+  if (!client || !isRedisReady()) {
     throw new Error('Redis indisponível: sessão não pode ser aberta');
   }
   return client;
