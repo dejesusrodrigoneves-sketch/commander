@@ -11,6 +11,7 @@ import { catalogRoutes } from "./routes/catalog.js";
 import { importsRoutes } from "./routes/imports.js";
 import { statsRoutes } from "./routes/stats.js";
 import { authRoutes } from "./routes/auth.js";
+import { companiesRoutes } from "./routes/companies.js";
 import { createAuthClients } from "./auth/clients.js";
 import { resetRedisClient } from "./auth/store.js";
 
@@ -87,7 +88,8 @@ export async function createApp(deps = {}) {
       catalog: "/api/catalog",
       imports: "/api/imports",
       stats: "/api/stats",
-      auth: "/api/auth"
+      auth: "/api/auth",
+      companies: "/api/companies"
     }
   }));
 
@@ -98,6 +100,7 @@ export async function createApp(deps = {}) {
   await app.register(catalogRoutes, { prefix: "/api" });
   await app.register(importsRoutes, { prefix: "/api" });
   await app.register(statsRoutes, { prefix: "/api" });
+  await app.register(companiesRoutes, { prefix: "/api" });
   // O prefixo inclui /auth: o frontend (src/js/auth.js) chama /api/auth/login,
   // /api/auth/me etc. Registrar em /api expunha as rotas como /api/login (404 no login).
   await app.register(authRoutes, { prefix: "/api/auth" });

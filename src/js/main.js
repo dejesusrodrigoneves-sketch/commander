@@ -159,7 +159,7 @@ qs("#register-company-form").addEventListener("submit", async event => {
   const errorEl = document.querySelector("#reg-error");
   errorEl.hidden = true;
   try {
-    await auth.createCompany(name);
+    await auth.createCompany({ name, email, password, nome: name });
     await auth.login(email, password);
     currentUser = await me();
     showAuthenticatedView();

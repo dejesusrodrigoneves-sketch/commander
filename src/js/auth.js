@@ -64,9 +64,9 @@ export async function mfaDisable() {
   return request("/api/auth/mfa/disable", { method: "POST" });
 }
 
-export async function createCompany(name) {
-  console.log("[auth] createCompany chamado:", name);
-  return request("/api/companies", { method: "POST", body: { name } });
+export async function createCompany(data) {
+  console.log("[auth] createCompany chamado:", data);
+  return request("/api/companies", { method: "POST", body: data });
 }
 
 export async function listCompanies() {
