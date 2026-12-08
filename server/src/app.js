@@ -11,6 +11,8 @@ import { catalogRoutes } from "./routes/catalog.js";
 import { importsRoutes } from "./routes/imports.js";
 import { statsRoutes } from "./routes/stats.js";
 import { authRoutes } from "./routes/auth.js";
+import { createAuthClients } from "./auth/clients.js";
+import { resetRedisClient } from "./auth/store.js";
 
 export async function createApp(deps = {}) {
   console.log("[app] iniciando aplicação...");
@@ -20,6 +22,30 @@ export async function createApp(deps = {}) {
   app.decorate("pool", deps.pool);
   app.decorate("storage", deps.storage);
   app.decorate("services", deps.services);
+  app.decorate("migrations", deps.migrations ?? null);
+
+  // Autenticacao resolvida em tempo de execucao e NUNCA no escopo do modulo:
+  // configuracao ausente/invalida nao derruba o processo — apenas degrada as rotas
+  // /api/auth para 503 com diagnostico (causa do loop de deploy na Railway).
+  // deps.auth permite injetar clientes prontos (testes e cenários offline)
+  let auth = null;
+  try {
+    auth = deps.auth || createAuthClients(deps.config || {});
+    console.log("[app] autenticação configurada (Supabase Auth + Redis)");
+  } catch (error) {
+    auth = {
+      supabase: null,
+      redis: null,
+      error: error.message,
+      code: error.code || "auth_misconfigured"
+    };
+    console.error("[app] autenticação DEGRADADA (/api/auth responderá 503):", error.message);
+  }
+  app.decorate("auth", auth);
+
+  app.addHook("onClose", async () => {
+    if (auth && auth.redis) resetRedisClient({ close: true });
+  });
 
   await app.register(helmet);
   const origins = deps.config?.allowedOrigins ?? true;
@@ -54,12 +80,14 @@ export async function createApp(deps = {}) {
     docs: "/api/health",
     endpoints: {
       health: "/api/health",
+      healthStrict: "/api/health/strict",
       tables: "/api/tables",
       orders: "/api/orders",
       cash: "/api/cash",
       catalog: "/api/catalog",
       imports: "/api/imports",
-      stats: "/api/stats"
+      stats: "/api/stats",
+      auth: "/api/auth"
     }
   }));
 
@@ -70,7 +98,9 @@ export async function createApp(deps = {}) {
   await app.register(catalogRoutes, { prefix: "/api" });
   await app.register(importsRoutes, { prefix: "/api" });
   await app.register(statsRoutes, { prefix: "/api" });
-  await app.register(authRoutes, { prefix: "/api" });
-  console.log("[app] rotas de autenticação registradas em /api/auth");
+  // O prefixo inclui /auth: o frontend (src/js/auth.js) chama /api/auth/login,
+  // /api/auth/me etc. Registrar em /api expunha as rotas como /api/login (404 no login).
+  await app.register(authRoutes, { prefix: "/api/auth" });
+  console.log("[app] rotas de autenticação registradas em /api/auth (status: " + (auth.supabase ? "ativa" : "DEGRADADA 503") + ")");
   return app;
 }

@@ -13,22 +13,47 @@ export function hashSessionId(sessionId) {
 }
 
 // --- Criptografia AES-256-GCM para tokens do Supabase no Redis ---
-const ENC_KEY_HEX = process.env.ENCRYPTION_KEY;
+// A chave é resolvida de forma PREGUIÇOSA (lazy) e nunca no escopo do módulo:
+// um ENCRYPTION_KEY ausente ou malformado não pode derrubar o processo no boot
+// (era a causa do loop de deploy na Railway). O erro só aparece no momento do uso,
+// e as rotas de autenticação traduzem isso em HTTP 503 com diagnóstico.
+export const ENCRYPTION_KEY_ERROR_CODE = 'encryption_key_invalida';
 
-if (
-  typeof ENC_KEY_HEX !== 'string' ||
-  !/^[0-9a-fA-F]{64}$/.test(ENC_KEY_HEX)
-) {
-  throw new Error(
-    'ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais'
-  );
+const HEX64 = /^[0-9a-fA-F]{64}$/;
+const ASPAS = /^["']+|["']+$/g;
+
+let cachedKey = null;
+let cachedRaw = null;
+
+// Remove espaços e aspas acidentais (o painel da Railway injeta o valor CRU, sem
+// remover aspas; o dotenv local remove) e valida 64 caracteres hexadecimais.
+export function normalizeEncryptionKey(raw) {
+  const cleaned = typeof raw === 'string' ? raw.trim().replace(ASPAS, '').trim() : raw;
+  if (typeof cleaned !== 'string' || !HEX64.test(cleaned)) {
+    let detail = 'variável ausente ou não textual';
+    if (typeof raw === 'string') {
+      detail = 'recebido ' + raw.length + ' caractere(s), ' + cleaned.length + ' após remover espaços e aspas';
+    }
+    const err = new Error('ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (' + detail + ')');
+    err.code = ENCRYPTION_KEY_ERROR_CODE;
+    throw err;
+  }
+  return cleaned;
 }
 
-const ENC_KEY = Buffer.from(ENC_KEY_HEX, 'hex');
+export function getEncKey() {
+  const raw = process.env.ENCRYPTION_KEY;
+  if (cachedKey !== null && raw === cachedRaw) return cachedKey;
+  const cleaned = normalizeEncryptionKey(raw);
+  cachedKey = Buffer.from(cleaned, 'hex');
+  cachedRaw = raw;
+  return cachedKey;
+}
 
 export function encryptTokens(tokens) {
+  const key = getEncKey();
   const iv = crypto.randomBytes(12); // GCM recommended IV size
-  const cipher = crypto.createCipheriv('aes-256-gcm', ENC_KEY, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const plaintext = JSON.stringify(tokens);
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   const authTag = cipher.getAuthTag();
@@ -36,6 +61,7 @@ export function encryptTokens(tokens) {
 }
 
 export function decryptTokens(ciphertextB64) {
+  const key = getEncKey();
   const data = Buffer.from(ciphertextB64, 'base64');
   if (data.length < 12 + 16 + 1) {
     throw new Error('Ciphertext too short');
@@ -43,7 +69,7 @@ export function decryptTokens(ciphertextB64) {
   const iv = data.subarray(0, 12);
   const authTag = data.subarray(12, 28);
   const encrypted = data.subarray(28);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, iv);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(authTag);
   const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
   return JSON.parse(decrypted.toString('utf8'));

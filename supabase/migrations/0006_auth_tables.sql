@@ -59,25 +59,30 @@ ALTER TABLE usuarios_empresas ENABLE ROW LEVEL SECURITY;
 ------------------------------------------------------------------
 
 -- Empresas: admin vê todas, funcionario vê apenas empresas vinculadas
-CREATE POLICY IF NOT EXISTS empresas_admin_all ON empresas
+DROP POLICY IF EXISTS empresas_admin_all ON empresas;
+CREATE POLICY empresas_admin_all ON empresas
   FOR ALL TO authenticated
   USING (EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));
 
-CREATE POLICY IF NOT EXISTS empresas_funcionario_vinculado ON empresas
+DROP POLICY IF EXISTS empresas_funcionario_vinculado ON empresas;
+CREATE POLICY empresas_funcionario_vinculado ON empresas
   FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM usuarios_empresas ue WHERE ue.usuario_id = auth.uid() AND ue.empresa_id = empresas.id));
 
 -- Usuarios: admin vê todos, funcionario vê apenas o proprio
-CREATE POLICY IF NOT EXISTS usuarios_admin_all ON usuarios
+DROP POLICY IF EXISTS usuarios_admin_all ON usuarios;
+CREATE POLICY usuarios_admin_all ON usuarios
   FOR ALL TO authenticated
   USING (EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));
 
-CREATE POLICY IF NOT EXISTS usuarios_own ON usuarios
+DROP POLICY IF EXISTS usuarios_own ON usuarios;
+CREATE POLICY usuarios_own ON usuarios
   FOR SELECT TO authenticated
   USING (id = auth.uid());
 
 -- dining_tables: apenas empresa vinculada
-CREATE POLICY IF NOT EXISTS dining_tables_empresa ON dining_tables
+DROP POLICY IF EXISTS dining_tables_empresa ON dining_tables;
+CREATE POLICY dining_tables_empresa ON dining_tables
   FOR ALL TO authenticated
   USING (empresa_id = (SELECT empresa_id FROM usuarios WHERE id = auth.uid())
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'))
@@ -85,7 +90,8 @@ CREATE POLICY IF NOT EXISTS dining_tables_empresa ON dining_tables
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));
 
 -- orders: apenas empresa vinculada
-CREATE POLICY IF NOT EXISTS orders_empresa ON orders
+DROP POLICY IF EXISTS orders_empresa ON orders;
+CREATE POLICY orders_empresa ON orders
   FOR ALL TO authenticated
   USING (empresa_id = (SELECT empresa_id FROM usuarios WHERE id = auth.uid())
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'))
@@ -93,7 +99,8 @@ CREATE POLICY IF NOT EXISTS orders_empresa ON orders
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));
 
 -- products: apenas empresa vinculada
-CREATE POLICY IF NOT EXISTS products_empresa ON products
+DROP POLICY IF EXISTS products_empresa ON products;
+CREATE POLICY products_empresa ON products
   FOR ALL TO authenticated
   USING (empresa_id = (SELECT empresa_id FROM usuarios WHERE id = auth.uid())
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'))
@@ -101,7 +108,8 @@ CREATE POLICY IF NOT EXISTS products_empresa ON products
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));
 
 -- categories: apenas empresa vinculada
-CREATE POLICY IF NOT EXISTS categories_empresa ON categories
+DROP POLICY IF EXISTS categories_empresa ON categories;
+CREATE POLICY categories_empresa ON categories
   FOR ALL TO authenticated
   USING (empresa_id = (SELECT empresa_id FROM usuarios WHERE id = auth.uid())
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'))
@@ -109,7 +117,8 @@ CREATE POLICY IF NOT EXISTS categories_empresa ON categories
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));
 
 -- cash_registers: apenas empresa vinculada
-CREATE POLICY IF NOT EXISTS cash_registers_empresa ON cash_registers
+DROP POLICY IF EXISTS cash_registers_empresa ON cash_registers;
+CREATE POLICY cash_registers_empresa ON cash_registers
   FOR ALL TO authenticated
   USING (empresa_id = (SELECT empresa_id FROM usuarios WHERE id = auth.uid())
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'))
@@ -117,7 +126,8 @@ CREATE POLICY IF NOT EXISTS cash_registers_empresa ON cash_registers
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));
 
 -- usuarios_empresas: apenas own ou admin
-CREATE POLICY IF NOT EXISTS usuarios_empresas_own ON usuarios_empresas
+DROP POLICY IF EXISTS usuarios_empresas_own ON usuarios_empresas;
+CREATE POLICY usuarios_empresas_own ON usuarios_empresas
   FOR ALL TO authenticated
   USING (usuario_id = auth.uid()
     OR EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND role = 'admin'));

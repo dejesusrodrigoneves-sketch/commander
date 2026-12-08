@@ -72,17 +72,31 @@ npm run dev --prefix server   # backend em http://localhost:3000 (precisa do .en
 ## Variáveis de ambiente — Autenticação e Segurança
 
 ### Backend (Railway)
+
+> [!CAUTION]
+> **NUNCA use aspas nos valores das variáveis da Railway.** O painel da Railway injeta o valor **CRU** e **NÃO remove aspas** — diferente do `dotenv` local, que remove aspas simples/duplas do `.env`.
+>
+> - **Caso real observado:** `ENCRYPTION_KEY` com 64 caracteres hexadecimais **entre aspas** chega ao processo com **66 caracteres** e derruba o boot com `ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais`. Como o serviço usa `restartPolicyType = ON_FAILURE`, isso vira um **loop de redeploy**.
+> - **O arquivo `.env` NÃO é lido na Railway** — o log mostra `injected env (0) from .env`, ou seja, zero variáveis vieram do arquivo; valem apenas as variáveis definidas no painel.
+> - O deploy é **manual**, via `railway up` a partir da **working tree**, **sem commits** (nada vai para o GitHub).
+> - `ENCRYPTION_KEY` = exatamente **64 caracteres hexadecimais** (`[0-9a-f]`), **sem aspas**.
+> - `REDIS_URL` precisa ser a **URL completa** `rediss://default:<senha>@<host>:6379` — sem o `@host` o `ioredis` lança `Invalid URL` já na construção do cliente.
+
+As **12** variáveis do serviço Railway (todas sem aspas):
+
 ```
-DATABASE_URL=postgresql://...
-SUPABASE_URL=https://<projeto>.supabase.co
-SUPABASE_ANON_KEY=<chave anon pública>
-SUPABASE_SERVICE_ROLE_KEY=<chave service_role — NUNCA no frontend>
-REDIS_URL=rediss://<usuario>:<senha>@<host>:<porta>
-SESSION_SECRET=<chave aleatória 32+ bytes>
-ENCRYPTION_KEY=<chave aleatória 32 bytes hex para AES-256-GCM>
-ALLOWED_ORIGINS=https://commander.dejesusrodrigoneves.workers.dev,http://localhost:5173
-NODE_ENV=production
+DATABASE_URL=postgresql://postgres:SENHA@HOST:6543/postgres
+SUPABASE_URL=https://SEU-PROJETO.supabase.co
+SUPABASE_ANON_KEY=sb_publishable_...
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
+SUPABASE_STORAGE_BUCKET=product-images
+ALLOWED_ORIGINS=https://SEU-PROJETO.pages.dev,http://localhost:5173
 PORT=3000
+ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+SESSION_SECRET=chave-aleatoria-com-32-bytes-ou-mais
+REDIS_URL=rediss://default:SENHA@HOST:6379
+FRONTEND_URL=https://SEU-PROJETO.pages.dev
+NODE_ENV=production
 ```
 
 ### Frontend (Cloudflare Pages)

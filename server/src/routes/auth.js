@@ -1,12 +1,29 @@
 // Rotas de autenticação (BFF).
-import { createClient } from '@supabase/supabase-js';
 import { createSessionId, makeSessionData } from '../auth/session.js';
-import { createRedisClient, saveSession, getSession, deleteSession } from '../auth/store.js';
+import { saveSession, getSession, deleteSession } from '../auth/store.js';
 import { requireAuth, requireMFA, requireRole, isAdmin } from '../auth/middleware.js';
 
 export async function authRoutes(app) {
-  const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
-  const redis = createRedisClient(process.env.REDIS_URL);
+  // Clientes resolvidos no boot por createAuthClients (app.js). Se a configuracao de
+  // autenticacao estiver incompleta a API sobe normalmente e estas rotas respondem
+  // 503 com diagnostico — nunca derrubam o processo (era o loop de deploy na Railway).
+  const auth = app.auth || {
+    supabase: null,
+    redis: null,
+    error: 'autenticacao nao inicializada',
+    code: 'auth_misconfigured'
+  };
+  const supabase = auth.supabase;
+  const redis = auth.redis;
+
+  app.addHook('preHandler', async (request, reply) => {
+    if (auth.supabase && auth.redis) return;
+    return reply.code(503).send({
+      error: auth.code || 'auth_misconfigured',
+      detail: auth.error || 'Autenticacao indisponivel',
+      service: 'auth'
+    });
+  });
 
   app.post('/login', async (req, reply) => {
     const { email, password } = req.body;
@@ -67,7 +84,10 @@ export async function authRoutes(app) {
   });
 
   app.post('/logout', async (req, reply) => {
-    const sessionId = req.cookies?.session || req.cookies?.__Host_session;
+    // O cookie definido no login chama-se __Host-session (com hifen). O nome antigo
+    // (__Host_session, com underscore) nunca casava: a sessao seguia viva no Redis
+    // ate o TTL em vez de ser revogada aqui.
+    const sessionId = req.cookies?.session || req.cookies?.['__Host-session'];
     if (sessionId) {
       try { await deleteSession(sessionId); } catch {}
     }
@@ -96,7 +116,10 @@ export async function authRoutes(app) {
         reply.code(401).send({ error: { code: 'invalid_mfa', message: 'Código inválido' } });
         return;
       }
-      const sessionId = req.cookies?.session || req.cookies?.__Host_session;
+      // O cookie definido no login chama-se __Host-session (com hifen). O nome antigo
+    // (__Host_session, com underscore) nunca casava: a sessao seguia viva no Redis
+    // ate o TTL em vez de ser revogada aqui.
+    const sessionId = req.cookies?.session || req.cookies?.['__Host-session'];
       if (sessionId) {
         const sess = await getSession(sessionId);
         if (sess) {
@@ -203,7 +226,7 @@ export async function authRoutes(app) {
     }
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${process.env.FRONTEND_URL || 'https://commander.dejesusrodrigoneves.workers.dev'}/reset-password`,
+        redirectTo: `${app.config?.frontendUrl || process.env.FRONTEND_URL || 'https://commander.dejesusrodrigoneves.workers.dev'}/reset-password`,
       });
       if (error) {
         reply.code(400).send({ error: { code: 'reset_error', message: error.message } });

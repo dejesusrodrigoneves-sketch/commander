@@ -6,9 +6,34 @@ import { hashSessionId, encryptTokens, decryptTokens } from './session.js';
 let client = null;
 let clientReady = false;
 
-export function createRedisClient(url) {
+export const REDIS_URL_ERROR_CODE = 'redis_url_invalida';
+const REDIS_SCHEMES = /^rediss?:\/\//;
+
+// Valida e normaliza REDIS_URL: remove espaços/aspas acidentais (o painel da Railway
+// injeta o valor CRU, sem remover aspas) e garante esquema + host. Sem isso o ioredis
+// lança "Invalid URL" e derruba o boot ao registrar as rotas de autenticação.
+export function normalizeRedisUrl(raw) {
+  const cleaned = typeof raw === 'string' ? raw.trim().replace(/^["']+|["']+$/g, '').trim() : raw;
+  const fail = (why) => {
+    const err = new Error('REDIS_URL inválida (' + why + '). Use o formato rediss://default:<senha>@<host>:6379');
+    err.code = REDIS_URL_ERROR_CODE;
+    return err;
+  };
+  if (typeof cleaned !== 'string' || cleaned.length === 0) throw fail('variável ausente');
+  if (!REDIS_SCHEMES.test(cleaned)) throw fail('deve começar com redis:// ou rediss://');
+  let parsed = null;
+  try {
+    parsed = new URL(cleaned);
+  } catch (err) {
+    throw fail('não é uma URL válida');
+  }
+  if (!parsed.hostname) throw fail('host ausente');
+  return cleaned;
+}
+
+export function createRedisClient(url, options = {}) {
   if (client) return client;
-  client = new Redis(url);
+  client = options.client || new Redis(normalizeRedisUrl(url));
   client.on('error', (err) => {
     clientReady = false;
     console.error('[redis] erro:', err.message);
@@ -41,7 +66,22 @@ export function isRedisReady() {
   return clientReady;
 }
 
-function requireRedis() {
+// Fecha o cliente (shutdown gracioso em testes e no encerramento do processo).
+export function resetRedisClient(options = {}) {
+  const current = client;
+  client = null;
+  clientReady = false;
+  if (current && options.close === true && typeof current.disconnect === 'function') {
+    try {
+      current.disconnect();
+    } catch (err) {
+      console.error('[redis] falha ao desconectar:', err.message);
+    }
+  }
+  return current;
+}
+
+export function requireRedis() {
   if (!client || !isRedisReady()) {
     throw new Error('Redis indisponível: sessão não pode ser aberta');
   }

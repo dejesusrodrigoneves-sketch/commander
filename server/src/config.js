@@ -1,27 +1,99 @@
 import { z } from "zod";
+import { normalizeEncryptionKey } from "./auth/session.js";
+import { normalizeRedisUrl } from "./auth/store.js";
 
+// Variaveis OBRIGATORIAS: sem elas a API nao tem funcao (banco/armazenamento) e o
+// boot falha com uma mensagem unica e acionavel.
+// Variaveis de autenticacao sao OPCIONAIS de proposito: quando faltam ou estao
+// malformadas a API sobe normalmente e apenas as rotas /api/auth respondem 503 com
+// diagnostico (nunca derruba o processo — era a causa do loop de deploy na Railway).
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   SUPABASE_URL: z.string().url(),
+  SUPABASE_ANON_KEY: z.string().min(1).optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default("product-images"),
-  ALLOWED_ORIGINS: z.string().default("*"), // MVP sem auth: qualquer origem de frontend (workers.dev, pages.dev, custom)
-  PORT: z.coerce.number().int().positive().default(3000)
+  ALLOWED_ORIGINS: z.string().default("*"),
+  PORT: z.coerce.number().int().positive().default(3000),
+  ENCRYPTION_KEY: z.string().optional(),
+  SESSION_SECRET: z.string().optional(),
+  REDIS_URL: z.string().optional(),
+  FRONTEND_URL: z.string().optional(),
+  NODE_ENV: z.string().optional()
 });
 
-export function loadConfig(env = process.env) {
-  const parsed = envSchema.safeParse(env);
-  if (!parsed.success) {
-    const detail = parsed.error.issues.map(i => i.path.join(".") + ": " + i.message).join("; ");
-    throw new Error("Configuracao invalida: " + detail);
+// Chaves de autenticacao que podem faltar sem impedir o boot.
+const AUTH_KEYS = ["SUPABASE_ANON_KEY", "REDIS_URL", "ENCRYPTION_KEY"];
+
+// O painel da Railway injeta o valor CRU: aspas e espacos acidentais NAO sao
+// removidos (o dotenv local remove). Normalizamos aqui para que "chave" e chave
+// tenham o mesmo significado nos dois ambientes.
+export function sanitizeEnvValue(value) {
+  if (typeof value !== "string") return value;
+  return value.trim().replace(/^["']+|["']+$/g, "").trim();
+}
+
+export function sanitizeEnv(env = {}) {
+  const out = {};
+  for (const [key, value] of Object.entries(env)) {
+    out[key] = sanitizeEnvValue(value);
   }
-  const d = parsed.data;
-  return {
-    databaseUrl: d.DATABASE_URL,
-    supabaseUrl: d.SUPABASE_URL,
-    supabaseServiceRoleKey: d.SUPABASE_SERVICE_ROLE_KEY,
-    storageBucket: d.SUPABASE_STORAGE_BUCKET,
-    allowedOrigins: d.ALLOWED_ORIGINS.split(",").map(s => s.trim()).filter(Boolean),
-    port: d.PORT
+  return out;
+}
+
+// Diagnostico NAO fatal da configuracao de autenticacao.
+export function inspectAuthConfig(config = {}) {
+  const problems = [];
+  for (const key of AUTH_KEYS) {
+    const value = config[key === "SUPABASE_ANON_KEY" ? "supabaseAnonKey" : key === "REDIS_URL" ? "redisUrl" : "encryptionKey"];
+    if (!value) problems.push(key + " ausente");
+  }
+  if (config.encryptionKey) {
+    try {
+      normalizeEncryptionKey(config.encryptionKey);
+    } catch (err) {
+      problems.push(err.message);
+    }
+  }
+  if (config.redisUrl) {
+    try {
+      // Mesma validacao usada pelo ioredis na criacao do cliente (fonte unica).
+      normalizeRedisUrl(config.redisUrl);
+    } catch (err) {
+      problems.push(err.message);
+    }
+  }
+  return problems;
+}
+
+export function loadConfig(env = process.env) {
+  const parsed = envSchema.safeParse(sanitizeEnv(env));
+  if (!parsed.success) {
+    throw new Error(
+      "Configuracao invalida: " +
+        parsed.error.issues.map((i) => i.path.join(".") + ": " + i.message).join("; ")
+    );
+  }
+  const cfg = parsed.data;
+  const allowedOrigins = cfg.ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean);
+
+  const config = {
+    databaseUrl: cfg.DATABASE_URL,
+    supabaseUrl: cfg.SUPABASE_URL,
+    supabaseAnonKey: cfg.SUPABASE_ANON_KEY ?? null,
+    supabaseServiceRoleKey: cfg.SUPABASE_SERVICE_ROLE_KEY,
+    storageBucket: cfg.SUPABASE_STORAGE_BUCKET,
+    allowedOrigins,
+    port: cfg.PORT,
+    encryptionKey: cfg.ENCRYPTION_KEY ?? null,
+    sessionSecret: cfg.SESSION_SECRET ?? null,
+    redisUrl: cfg.REDIS_URL ?? null,
+    frontendUrl: cfg.FRONTEND_URL ?? null,
+    nodeEnv: cfg.NODE_ENV ?? null
   };
+
+  const problems = inspectAuthConfig(config);
+  config.authProblems = problems;
+  config.authConfigured = problems.length === 0;
+  return config;
 }
