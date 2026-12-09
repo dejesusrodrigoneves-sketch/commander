@@ -314,6 +314,32 @@
       document.head.appendChild(legacyScript);
     }
   </script>
+  <script>
+    // Diagnóstico: registra requisições e erros para o console do navegador
+    window.__CMD_DEBUG__ = [];
+    (function () {
+      var orig = window.fetch;
+      window.fetch = function (input, init) {
+        var url = typeof input === "string" ? input : (input && input.url) || String(input);
+        var method = (init && init.method) || (input && input.method) || "GET";
+        var body = init && init.body;
+        var entry = { t: Date.now(), method: method, url: url, status: null, error: null };
+        if (typeof body === "string") { try { entry.body = JSON.parse(body); } catch (e) { entry.body = body.slice(0, 200); } }
+        window.__CMD_DEBUG__.push(entry);
+        return orig.apply(this, arguments).then(function (res) {
+          entry.status = res.status;
+          return res;
+        }, function (err) {
+          entry.error = String(err && err.message || err);
+          throw err;
+        });
+      };
+      window.addEventListener("unhandledrejection", function (ev) {
+        window.__CMD_DEBUG__.push({ t: Date.now(), unhandled: String(ev.reason && ev.reason.message || ev.reason) });
+      });
+      console.log("[cmd] fetch instrumentado");
+    })();
+  </script>
   <script type="module" src="/src/js/main.js"></script>
 </body>
 </html>
