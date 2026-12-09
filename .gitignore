@@ -4,3 +4,6 @@ dist/
 .superpowers/
 legacy/index-original.html
 *.log
+superpowers/
+docs/
+sdd/

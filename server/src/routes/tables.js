@@ -4,7 +4,7 @@ export async function tablesRoutes(app) {
     schema: {
       body: {
         type: "object",
-        properties: { number: { type: "integer", minimum: 1 } },
+        properties: { number: { type: "integer", minimum: 1 }, label: { type: "string", maxLength: 100 } },
         required: ["number"],
         additionalProperties: false
       }

@@ -1,0 +1,636 @@
+[1mdiff --git a/dist-commander.zip b/dist-commander.zip[m
+[1mindex f035ad4..a0e35dc 100644[m
+Binary files a/dist-commander.zip and b/dist-commander.zip differ
+[1mdiff --git a/plano-correcao-auth-dev-prod.md b/plano-correcao-auth-dev-prod.md[m
+[1mnew file mode 100644[m
+[1mindex 0000000..c3d58df[m
+[1m--- /dev/null[m
+[1m+++ b/plano-correcao-auth-dev-prod.md[m
+[36m@@ -0,0 +1,160 @@[m
+[32m+[m[32m# Plano de correção — auth e rotas em dev + produção (Commander)[m
+[32m+[m
+[32m+[m[32m**Data:** 2026-12-09 · **Projeto:** Commander (comandas — bar/restaurante)[m
+[32m+[m[32m**Regra mestra:** SEM NENHUM COMMIT até aprovação explícita do usuário.[m
+[32m+[m[32m**Executor:** o usuário roda os comandos marcados como "USUÁRIO". O agente não executa ações externas.[m
+[32m+[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## 1. Decisões aprovadas (turno 147)[m
+[32m+[m
+[32m+[m[32m| Questão | Opção escolhida |[m
+[32m+[m[32m|---|---|[m
+[32m+[m[32m| Q1 — Cookie de sessão (A1) | **SameSite=None com nome `session`** |[m
+[32m+[m[32m| Q2 — Redis dev (B2) | **Proxy público do Railway** (`autorack.proxy.rlwy.net:53109`) |[m
+[32m+[m[32m| Q3 — Deploy frontend (A3) | **Rebuild no terminal do usuário** (`npm run build`) |[m
+[32m+[m[32m| Q4 — Aprovação geral | **Aprovar tudo** (Partes A e B) |[m
+[32m+[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## 2. Diagnóstico com provas[m
+[32m+[m
+[32m+[m[32m### 2.1 Produção — bloqueador real: cookie cross-domain[m
+[32m+[m
+[32m+[m[32m- [`server/src/routes/auth.js`](server/src/routes/auth.js) gravava o cookie como[m
+[32m+[m[32m  `__Host-session` com `sameSite: 'lax'`.[m
+[32m+[m[32m  - O prefixo `__Host-` é **host-bound**: o navegador só o envia de volta ao mesmo host.[m
+[32m+[m[32m  - `SameSite=Lax` não envia cookie em chamadas **cross-site**.[m
+[32m+[m[32m  - Front (`commander.dejesusrodrigoneves.workers.dev`) → API[m
+[32m+[m[32m    (`natural-rejoicing-production-42088d9e.up.railway.app`) é cross-site.[m
+[32m+[m[32m  - **Consequência:** o `POST /api/auth/login` responde 201 e seta o cookie, mas o[m
+[32m+[m[32m    navegador NÃO o envia nas chamadas seguintes → **TODAS as rotas autenticadas[m
+[32m+[m[32m    falham 401 "Sessão não encontrada"** (`/api/auth/me`, mesas, pedidos, caixa…).[m
+[32m+[m[32m- O `requireAuth`/`logout` já aceitam o nome `session` (leitura dupla em[m
+[32m+[m[32m  `req.cookies?.session || req.cookies?.['__Host-session']`) — só o SET precisava mudar.[m
+[32m+[m[32m- Provas de integridade em produção (lidas, não alteradas):[m
+[32m+[m[32m  - `GET /api/health` → 200 `{"status":"ok","db":"ok","auth":{"configured":true,...}`.[m
+[32m+[m[32m  - `POST /api/companies` com payload inválido → 400 `invalid_body` (rota existe em prod).[m
+[32m+[m[32m  - Variáveis Railway íntegras: `ENCRYPTION_KEY` hex64 válida,[m
+[32m+[m[32m    `ALLOWED_ORIGINS` = workers.dev, `SUPABASE_ANON_KEY` (`sb_publishable_…`) e[m
+[32m+[m[32m    `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_…`, formato novo — não truncada).[m
+[32m+[m[32m- O bundle do Cloudflare publicado (`assets/index-BDGDaQpW.js`, 87.917 bytes) **não**[m
+[32m+[m[32m  contém a regra same-origin de dev nem o diagnóstico `__CMD_DEBUG__` → precisa rebuild + redeploy.[m
+[32m+[m
+[32m+[m[32m### 2.2 Dev — 503 em `/api/auth/me` e `/api/companies`[m
+[32m+[m
+[32m+[m[32m1. Respostas 503 **same-origin** (localhost:5173) provam proxy Vite + backend local ativos;[m
+[32m+[m[32m   o 503 vem do `preHandler` de auth ([`server/src/routes/auth.js`](server/src/routes/auth.js))[m
+[32m+[m[32m   quando `auth.supabase && auth.redis` estão nulos (boot falhou → `auth_misconfigured`).[m
+[32m+[m[32m2. `loadConfig` com o `.env` real → `authConfigured: false`; **único** problema: ENCRYPTION_KEY.[m
+[32m+[m[32m3. `.env` tinha `ENCRYPTION_KEY` em **base64** (64 chars com `+/=`); [`server/src/auth/session.js`](server/src/auth/session.js)[m
+[32m+[m[32m   exige **hex64** (`/^[0-9a-fA-F]{64}$/`) → `createAuthClients` lança `auth_misconfigured`.[m
+[32m+[m[32m4. `REDIS_URL` do .env apontava para `redis.railway.internal:6379` (rede privada do Railway —[m
+[32m+[m[32m   inacessível do PC) com `rediss://` e usuário errado; porta 6379 local fechada.[m
+[32m+[m[32m5. [`server/package.json`](server/package.json) não carregava `.env` (`node --watch src/index.js`[m
+[32m+[m[32m   sem `--env-file`) — [`server/src/index.js`](server/src/index.js) não importa dotenv.[m
+[32m+[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## 3. Parte A — Produção[m
+[32m+[m
+[32m+[m[32m### A1 — Cookie cross-domain (código) — **aplicado no workspace**[m
+[32m+[m
+[32m+[m[32m- [`server/src/routes/auth.js`](server/src/routes/auth.js):[m
+[32m+[m[32m  - Login grava `session` (sem prefixo) com `sameSite: 'none'` + `secure: true` + `httpOnly`.[m
+[32m+[m[32m  - `/logout` limpa `session`, `__Host-session` e `__Host_session` (legados).[m
+[32m+[m[32m- [`server/tests/companies.routes.test.mjs`](server/tests/companies.routes.test.mjs#L142):[m
+[32m+[m[32m  cookie de teste atualizado para `session`.[m
+[32m+[m
+[32m+[m[32m> ⚠️ `SameSite=None` é rejeitado pelo navegador sem `Secure` — as duas flags vão juntas.[m
+[32m+[m
+[32m+[m[32m### A2 — Deploy do backend — **USUÁRIO**[m
+[32m+[m
+[32m+[m[32m```bash[m
+[32m+[m[32mrailway up --detach --service natural-rejoicing --environment production[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m- Leva os fixes de companies (upsert `ON CONFLICT` + auto-confirm pós-signup) **e** o A1.[m
+[32m+[m[32m- Verificar depois: `GET https://natural-rejoicing-production-42088d9e.up.railway.app/api/health`[m
+[32m+[m[32m  → `auth.configured: true` e `problems: []`.[m
+[32m+[m
+[32m+[m[32m### A3 — Rebuild + deploy do frontend — **USUÁRIO**[m
+[32m+[m
+[32m+[m[32m```bash[m
+[32m+[m[32mnpm run build[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m- Publicar o `dist/` novo no Cloudflare (workers.dev).[m
+[32m+[m[32m- O build novo já inclui: `src/js/config.js` com regra same-origin de dev +[m
+[32m+[m[32m  diagnóstico `__CMD_DEBUG__` + `index.html` atualizado.[m
+[32m+[m[32m- Conferir que o bundle publicado é outro hash (≠ `index-BDGDaQpW.js`).[m
+[32m+[m
+[32m+[m[32m### A4 — Validação ponta a ponta em produção — **USUÁRIO (navegador)**[m
+[32m+[m
+[32m+[m[32m1. Criar empresa com **email novo** → esperar 201.[m
+[32m+[m[32m2. Login → DevTools → cookie `session` com `SameSite=None; Secure`.[m
+[32m+[m[32m3. `/api/auth/me` → 200 (antes: 401).[m
+[32m+[m[32m4. Criar mesa → criar pedido → adicionar itens → fechar no caixa.[m
+[32m+[m[32m5. Critério: **todas** as rotas autenticadas respondem 200.[m
+[32m+[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## 4. Parte B — Dev local[m
+[32m+[m
+[32m+[m[32m### B1 — `.env` ENCRYPTION_KEY hex64 — **aplicado no workspace**[m
+[32m+[m
+[32m+[m[32m```[m
+[32m+[m[32mENCRYPTION_KEY="c9cdc183dcbe0f402658f0938608e7a3412d7afd02c859cf1544649ae6b3bc8a"[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m### B2 — `.env` REDIS_URL via proxy público — **aplicado no workspace**[m
+[32m+[m
+[32m+[m[32m```[m
+[32m+[m[32mREDIS_URL="redis://djesustcpnevesrodrigo:gcabecaBelgoleitoxyWVzhuugVJWYQcSgelolSKcamisaodPbxbWdxe@autorack.proxy.rlwy.net:53109"[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m- URL lida diretamente de `REDIS_PUBLIC_URL` no Railway (usuário/senha/scheme corretos).[m
+[32m+[m
+[32m+[m[32m### B3 — Script dev carrega .env — **aplicado no workspace**[m
+[32m+[m
+[32m+[m[32m```json[m
+[32m+[m[32m"dev": "node --env-file=../.env --watch src/index.js"[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m- `start` **intocado**: produção usa as variáveis do Railway (não há `.env` no container).[m
+[32m+[m
+[32m+[m[32m### B4 — Subir o ambiente dev — **USUÁRIO**[m
+[32m+[m
+[32m+[m[32m```bash[m
+[32m+[m[32m# terminal 1[m
+[32m+[m[32mcd server && npm run dev[m
+[32m+[m[32m# terminal 2 (raiz)[m
+[32m+[m[32mnpm run dev[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m- Esperado: log `[redis] pronto para operações`, boot sem `authProblems`,[m
+[32m+[m[32m  `/api/auth/me` → 401 (sem sessão), criação de empresa → 201.[m
+[32m+[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## 5. Validação (após A2/A3/B4) — **USUÁRIO**[m
+[32m+[m
+[32m+[m[32m```bash[m
+[32m+[m[32mnpm run test:server        # baseline anterior: ok=97 falhou=2 (2 falhas de rede do sandbox)[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## 6. Rollback (se algo der errado)[m
+[32m+[m
+[32m+[m[32m| Item | Rollback |[m
+[32m+[m[32m|---|---|[m
+[32m+[m[32m| Cookie (A1) | Restaurar `setCookie('__Host-session', …, sameSite: 'lax')` em auth.js |[m
+[32m+[m[32m| `.env` (B1/B2) | Valores antigos documentados na seção 2.2 (base64 + redis.railway.internal) |[m
+[32m+[m[32m| Deploy (A2/A3) | `railway rollback` / republicar bundle anterior no Cloudflare |[m
+[32m+[m
+[32m+[m[32m## 7. Pendências secundárias (fora do escopo aprovado)[m
+[32m+[m
+[32m+[m[32m- Evolução futura: domínio próprio unificado (app/api mesmo registrável) → cookie volta a poder ser `__Host-`.[m
+[32m+[m[32m- `0003` pg_constraint conrelid; remoção de deps raiz (ioredis/redis/dotenv) na Phase 4;[m
+[32m+[m[32m  `app.config.frontendUrl` para redirectTo de reset de senha.[m
+[1mdiff --git a/sdd/2026-12-09-auth-routes-dev-prod/baseline-test-output.txt b/sdd/2026-12-09-auth-routes-dev-prod/baseline-test-output.txt[m
+[1mnew file mode 100644[m
+[1mindex 0000000..bbdd3d7[m
+[1m--- /dev/null[m
+[1m+++ b/sdd/2026-12-09-auth-routes-dev-prod/baseline-test-output.txt[m
+[36m@@ -0,0 +1,349 @@[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m✔ loadConfig rejeita env sem DATABASE_URL (104.6405ms)[m
+[32m+[m[32m✔ loadConfig aceita env valido com defaults (24.0985ms)[m
+[32m+[m[32m✔ loadConfig: ALLOWED_ORIGINS ausente vira wildcard (1.3985ms)[m
+[32m+[m[32m✔ sanitizeEnvValue remove aspas/espacos do valor cru do painel (0.8812ms)[m
+[32m+[m[32m✔ inspectAuthConfig descreve cada problema de configuracao (2.1612ms)[m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ GET / expõe os endpoints da API (1007.1514ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ GET /api/health responde 200 mesmo degradado, com diagnostico (217.7201ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ GET /api/health com banco ok e auth ativa: status ok e strict 200 (178.9473ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ GET /api/health marca banco indisponivel sem derrubar a rota (168.2237ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ CORS libera o frontend e responde preflight (173.4498ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ 'http://localhost:5173', 'https://app.pages.dev' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] 404 rota não encontrada: GET /api/nao-existe origem: undefined[m
+[32m+[m[32m✔ rota inexistente responde 404 padronizado (149.2217ms)[m
+[32m+[m[32m✔ importar o modulo sem ENCRYPTION_KEY NAO lanca (chave lazy, causa do loop na Railway) (10.3988ms)[m
+[32m+[m[32m✔ createSessionId: 64 hex, 256 bits, sem colisao (13.6575ms)[m
+[32m+[m[32m✔ hashSessionId: sha256 deterministico e sem relacao com o id bruto (3.406ms)[m
+[32m+[m[32m✔ normalizeEncryptionKey remove aspas/espacos do painel da Railway (caso 66 chars) (1.3573ms)[m
+[32m+[m[32m✔ normalizeEncryptionKey rejeita chaves invalidas com codigo proprio (1.4366ms)[m
+[32m+[m[32m✔ getEncKey tolera troca de chave em runtime (cache invalidado) (1.0358ms)[m
+[32m+[m[32m✔ encryptTokens/decryptTokens: ida e volta com AES-256-GCM (22.027ms)[m
+[32m+[m[32m✔ decryptTokens rejeita texto adulterado e curto (2.1188ms)[m
+[32m+[m[32m✔ decryptTokens com outra chave falha (a chave e realmente usada) (1.7006ms)[m
+[32m+[m[32m✔ makeSessionData e isSessionExpired (1.4563ms)[m
+[32m+[m[32m✔ store exporta a API usada pelas rotas (17.3471ms)[m
+[32m+[m[32m✔ normalizeRedisUrl aceita rediss com host e limpa aspas/espacos (2.173ms)[m
+[32m+[m[32m✔ normalizeRedisUrl explica o formato em vez de lancar Invalid URL (2.6232ms)[m
+[32m+[m[32m✔ sem cliente, operacoes de sessao falham alto (nunca bypass) (2.7789ms)[m
+[32m+[m[32m✔ createRedisClient com URL malformada lanca diagnostico sem criar cliente (3.2055ms)[m
+[32m+[m[32m✔ saveSession/getSession: ida e volta com tokens cifrados no Redis (11.2279ms)[m
+[32m+[m[32m✔ getSession: sessao expirada e descartada (3.5336ms)[m
+[32m+[m[32m✔ getSession: id inexistente retorna null (2.3216ms)[m
+[32m+[m[32m✔ deleteSession apaga sessao e metadados (4.8569ms)[m
+[32m+[m[32m✔ touchSession renova TTL apenas de sessao existente (2.7576ms)[m
+[32m+[m[32m✔ resetRedisClient derruba a prontidao e permite injetar outro cliente (1.2754ms)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ 'https://app.pages.dev' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: REDIS_URL ausente (sessões server-side exigem Redis)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ 'https://app.pages.dev' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis)[m
+[32m+[m[32m✔ boot NÃO morre com ENCRYPTION_KEY entre aspas (66 chars) e variáveis quotadas (549.2636ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: REDIS_URL inválida (não é uma URL válida). Use o formato rediss://default:<senha>@<host>:6379[m
+[32m+[m[32m✔ SUPABASE_ANON_KEY ausente: boot ok, /api/auth responde 503 com diagnóstico (crash #2) (226.7247ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ REDIS_URL malformada (sem @, formato real do .env) não derruba o boot (crash #4) (177.2635ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ auth configurada (clientes injetados): health ok, strict 200 e /api/auth/me responde 401 (172.6845ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m✔ migrações com erro aparecem no health (o 42601 ficava invisível) (157.8956ms)[m
+[32m+[m[32m✔ histórico filtra datas pelo dia de America/Sao_Paulo (11.5867ms)[m
+[32m+[m[32m✔ corrida na abertura do caixa vira 409 e não erro 500 (4.254ms)[m
+[32m+[m[32m◇ injected env (13) from ..\.env[m
+[32m+[m[32m﹣ integracao: caixa completo (requer TEST_DATABASE_URL) (3.2597ms) # TEST_DATABASE_URL ausente[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/cash/open abre caixa (646.4212ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/cash/open duplicado devolve 409 cash_already_open (173.5619ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/cash/open com troco negativo devolve 400 (130.0191ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/cash/movements valida tipo (135.4003ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/cash/close com comandas abertas devolve 409 open_orders_exist (136.8384ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m✔ GET /api/cash/current devolve null quando fechado (131.1921ms)[m
+[32m+[m[32m✔ expectedCash = troco + vendas em dinheiro + reforcos - retiradas (2.9798ms)[m
+[32m+[m[32m✔ expectedCash arredonda em centavos (0.5587ms)[m
+[32m+[m[32m✔ cashDifference = informado - esperado (pode ser negativo) (0.6494ms)[m
+[32m+[m[32m✔ produto usado em comanda aberta não pode ser excluído (4.8153ms)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ GET /api/categories lista categorias (431.2507ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/categories cria e mapeia nome duplicado 409 (182.2968ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ DELETE /api/categories/:id com produtos devolve 409 category_in_use (126.8865ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/products valida preco positivo (144.5363ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ DELETE /api/products/:id remove produto preservando historico (116.7027ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m✔ POST /api/products/:id/image sem arquivo devolve 400 (123.6606ms)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m[companies] admin client não disponível para confirmar email: @supabase/auth-js: Expected parameter to be UUID but is not[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ POST /api/companies cria empresa + usuário admin (onboarding) (488.7414ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ POST /api/companies valida body obrigatório (176.8678ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ POST /api/companies retorna 503 quando auth degradada (128.2778ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m[companies] admin client não disponível para confirmar email: @supabase/auth-js: Expected parameter to be UUID but is not[m
+[32m+[m[32m[companies] erro ao criar empresa/usuário: Error: boom[m
+[32m+[m[32m    at makeQuery (file:///C:/Users/djesus/Desktop/commander/server/tests/companies.routes.test.mjs:47:86)[m
+[32m+[m[32m    at Object.query (file:///C:/Users/djesus/Desktop/commander/server/tests/companies.routes.test.mjs:58:37)[m
+[32m+[m[32m    at Object.<anonymous> (file:///C:/Users/djesus/Desktop/commander/server/src/routes/companies.js:81:20)[m
+[32m+[m[32m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[m
+[32m+[m[32m[companies] FALHA ao limpar usuário Auth órfao: @supabase/auth-js: Expected parameter to be UUID but is not[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ POST /api/companies rollback e limpa usuário Auth se falhar no Postgres (163.0637ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação configurada (Supabase Auth + Redis)[m
+[32m+[m[32m✔ GET /api/companies 401 sem autenticação (115.1768ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: ativa)[m
+[32m+[m[32m✔ GET /api/companies lista empresas do usuário autenticado (131.1047ms)[m
+[32m+[m[32m✔ tables.create persiste label (nome da pessoa) (5.5361ms)[m
+[32m+[m[32m✔ orders.open copia o label da mesa para customer_name da comanda (2.5001ms)[m
+[32m+[m[32m✔ serializeOrder expõe customerName (0.6503ms)[m
+[32m+[m[32m✔ acréscimo reutiliza o preço da linha, não o preço atual do produto (7.2992ms)[m
+[32m+[m[32m✖ remoção de mesa bloqueia a mesa antes de verificar comandas (2.161ms)[m
+[32m+[m[32m✔ serialização inclui o ID da order_item para itens sem produto (0.6463ms)[m
+[32m+[m[32m✔ alteração por itemId funciona mesmo com product_id nulo (1.5482ms)[m
+[32m+[m[32m✔ importação rejeita quantidade fracionada e venda que não reconcilia (31.6019ms)[m
+[32m+[m[32m✔ sniffImageType reconhece png/jpeg/webp e rejeita texto (5.3368ms)[m
+[32m+[m[32m✔ processImage gera webp com maior lado <= 1200 (568.1016ms)[m
+[32m+[m[32m✔ setProductImage faz upload, salva caminho e apaga objeto antigo depois do commit (10.4628ms)[m
+[32m+[m[32m✔ setProductImage com falha no banco remove o objeto novo (compensacao) (7.0636ms)[m
+[32m+[m[32m✔ setProductImage rejeita tipo nao suportado com 415 (1.2858ms)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/imports/legacy/preview devolve contagens (425.3389ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/imports/legacy/confirm importa (182.9098ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/imports/legacy/confirm bloqueado devolve 409 import_not_allowed (132.4172ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m✔ payload invalido devolve 400 invalid_body (145.0294ms)[m
+[32m+[m[32m✔ schema aceita payload valido e rejeita estrutura errada (12.5535ms)[m
+[32m+[m[32m✔ summarizeLegacy conta categorias, produtos, mesas, comandas abertas e vendas (3.419ms)[m
+[32m+[m[32m✔ stableHash ignora ordem das chaves e muda com o conteudo (3.3729ms)[m
+[32m+[m[32m◇ injected env (13) from ..\.env[m
+[32m+[m[32m[migrate] aplicadas: 0001_init.sql, 0002_single_open_cash.sql, 0003_open_order_table_required.sql, 0004_tables_label.sql, 0005_orders_customer_name.sql, 0006_auth_tables.sql[m
+[32m+[m[32m[migrate] FALHOU no boot — schema pode estar incompleto: ENETUNREACH connect ENETUNREACH[m
+[32m+[m[32m✔ migrateAtBoot aplica migrações e retorna { applied, error: null } (31.5612ms)[m
+[32m+[m[32m✔ migrateAtBoot captura o erro (ENETUNREACH), não joga e reporta o diagnóstico (2.0267ms)[m
+[32m+[m[32m◇ injected env (13) from ..\.env[m
+[32m+[m[32m✔ runMigrations aplica somente o que falta, em ordem (9.2792ms)[m
+[32m+[m[32m✔ runMigrations faz rollback e propaga erro quando uma migracao falha (3.8392ms)[m
+[32m+[m[32m﹣ integracao: restricoes do esquema (requer TEST_DATABASE_URL) (0.8266ms) # TEST_DATABASE_URL ausente[m
+[32m+[m[32m✔ round2 arredonda half-up em centavos (3.2021ms)[m
+[32m+[m[32m✔ lineTotal = preco em centavos x quantidade inteira (1.6308ms)[m
+[32m+[m[32m✔ orderTotal soma as linhas em centavos sem erro de float (0.7284ms)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m✔ PATCH /api/orders/:id/order-items/:itemId usa itemId (418.852ms)[m
+[32m+[m[32m✔ comanda aberta calcula total parcial pelas linhas (3.247ms)[m
+[32m+[m[32m✔ comanda fechada preserva o total registrado no pagamento (0.6138ms)[m
+[32m+[m[32m◇ injected env (13) from ..\.env[m
+[32m+[m[32m﹣ integracao: invariantes de comanda (requer TEST_DATABASE_URL) (2.8065ms) # TEST_DATABASE_URL ausente[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ GET /api/tables lista mesas (411.3808ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/tables cria mesa e valida numero (201.1077ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ DELETE /api/tables/:id mapeia 409 com code (129.2122ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ GET /api/orders/:id devolve itens com preco fotografado (145.8615ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m✔ POST /api/orders/:id/close mapeia 409 cash_required (131.7195ms)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m✔ POST /api/tables/:id/orders abre comanda (111.1584ms)[m
+[32m+[m[32m[app] iniciando aplicação...[m
+[32m+[m[32m[app] allowedOrigins: [ '*' ][m
+[32m+[m[32m[app] autenticação DEGRADADA (/api/auth responderá 503): Autenticação indisponível: SUPABASE_ANON_KEY ausente (necessária para o login do BFF); REDIS_URL ausente (sessões server-side exigem Redis); ENCRYPTION_KEY deve conter exatamente 64 caracteres hexadecimais (variável ausente ou não textual)[m
+[32m+[m[32m[app] CORS configurado com credentials: true, origens: [ '*' ][m
+[32m+[m[32m[app] rotas de autenticação registradas em /api/auth (status: DEGRADADA 503)[m
+[32m+[m[32m✔ GET /api/stats/today devolve faturamento no dia de Sao Paulo (444.2903ms)[m
+[32m+[m[32m✔ indice de caixa aberto e realmente global (4.674ms)[m
+[32m+[m[32mℹ tests 102[m
+[32m+[m[32mℹ suites 0[m
+[32m+[m[32mℹ pass 98[m
+[32m+[m[32mℹ fail 1[m
+[32m+[m[32mℹ cancelled 0[m
+[32m+[m[32mℹ skipped 3[m
+[32m+[m[32mℹ todo 0[m
+[32m+[m[32mℹ duration_ms 37105.7136[m
+[32m+[m
+[32m+[m[32m✖ failing tests:[m
+[32m+[m
+[32m+[m[32mtest at tests\final-review-fixes.test.mjs:26:1[m
+[32m+[m[32m✖ remoção de mesa bloqueia a mesa antes de verificar comandas (2.161ms)[m
+[32m+[m[32m  Error: ENOENT: no such file or directory, open 'C:\Users\djesus\Desktop\commander\server\supabase\migrations\0003_open_order_table_required.sql'[m
+[32m+[m[32m      at Object.readFileSync (node:fs:441:20)[m
+[32m+[m[32m      at TestContext.<anonymous> (file:///C:/Users/djesus/Desktop/commander/server/tests/final-review-fixes.test.mjs:36:15)[m
+[32m+[m[32m      at async Test.run (node:internal/test_runner/test:1313:7)[m
+[32m+[m[32m      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {[m
+[32m+[m[32m    errno: -4058,[m
+[32m+[m[32m    code: 'ENOENT',[m
+[32m+[m[32m    syscall: 'open',[m
+[32m+[m[32m    path: 'C:\\Users\\djesus\\Desktop\\commander\\server\\supabase\\migrations\\0003_open_order_table_required.sql'[m
+[32m+[m[32m  }[m
+[32m+[m
+[32m+[m[32m--- STDERR ---[m
+[32m+[m
+[32m+[m[32m--- EXIT: ? ---[m
+\ No newline at end of file[m
+[1mdiff --git a/sdd/2026-12-09-auth-routes-dev-prod/progress.md b/sdd/2026-12-09-auth-routes-dev-prod/progress.md[m
+[1mnew file mode 100644[m
+[1mindex 0000000..6094487[m
+[1m--- /dev/null[m
+[1m+++ b/sdd/2026-12-09-auth-routes-dev-prod/progress.md[m
+[36m@@ -0,0 +1,105 @@[m
+[32m+[m[32m# SDD ledger — plan: docs/superpowers/plans/2026-12-09-auth-routes-dev-prod.md[m
+[32m+[m
+[32m+[m[32m## Contexto[m
+[32m+[m[32m- Regra mestra (review rev.1): SEM COMMIT até aprovação explícita. Aprovação agora CONCEDIDA pelo usuário (P1–P7 e "em aberto desta sessão — pode seguir, aprovado"); política de aprovação desligada ("never ask").[m
+[32m+[m[32m- Código das correções A1/B1/B2/B3 já aplicado e NÃO commitado (git status acima).[m
+[32m+[m[32m- Scripts do executing-plans não existem neste checkout: ledger/todos mantidos manualmente.[m
+[32m+[m
+[32m+[m[32m## Rulings tomados (ordem)[m
+[32m+[m
+[32m+[m[32m## Tarefas[m
+[32m+[m
+[32m+[m[32m### Task 0: Incidente/segredos[m
+[32m+[m[32mStatus: completa (registro apenas).[m
+[32m+[m[32m- Rotação de credenciais Redis e investigação da ENCRYPTION_KEY: DIFERIDA pelo usuário ("chaves serão rotacionadas posteriormente").[m
+[32m+[m[32m- Por que não executo: ação sensível à segurança (um dos quatro pontos de parada da skill) + usuário explicitamente adiou.[m
+[32m+[m[32m- Evidência: nenhuma chave/credencial foi lida, impressa, gerada ou rotacionada nesta sessão.[m
+[32m+[m[32m- Pendência aberta no ledger para o usuário executar depois.[m
+[32m+[m
+[32m+[m[32m### Task 1: Verificar cookie cross-domain em auth.js (A1)[m
+[32m+[m[32mStatus: completa (verificação, sem alteração).[m
+[32m+[m[32m- Login: setCookie('session', { httpOnly:true, secure:true, sameSite:'none', path:'/', maxAge }) — confere em server/src/routes/auth.js:80.[m
+[32m+[m[32m- Logout: deleteSession(sessionId) + 3× clearCookie (session, __Host-session, __Host_session) com { path:'/' } — confere em auth.js:100-106.[m
+[32m+[m[32m- Resultado: A1 já aplicado e corresponde ao Expected. Não há divergência → não dispara critério de parada.[m
+[32m+[m
+[32m+[m[32m### Task 2: Verificar .env de dev (B1+B2)[m
+[32m+[m[32mStatus: completa (verificação de formato, sem valores).[m
+[32m+[m[32m- ENCRYPTION_KEY: 64 hex (keyHex64=true).[m
+[32m+[m[32m- REDIS_URL: esquema redis://, sem redis.railway.internal, aponta para proxy público *.proxy.rlwy.net:porta.[m
+[32m+[m[32m- Nenhuma variável herdada no processo (inherited=[]), então --env-file prevalece corretamente.[m
+[32m+[m[32m- Resultado: B1+B2 já aplicados e correspondem ao Expected.[m
+[32m+[m
+[32m+[m[32m### Task 3: Verificar scripts server/package.json (B3)[m
+[32m+[m[32mStatus: completa (verificação, sem alteração).[m
+[32m+[m[32m- dev: "node --env-file=../.env --watch src/index.js" (com --env-file).[m
+[32m+[m[32m- start: "node src/index.js" (SEM --env-file, seguro para container sem ../.env).[m
+[32m+[m[32m- Resultado: B3 já aplicado e corresponde ao Expected.[m
+[32m+[m
+[32m+[m[32m### Task 4: Baseline de testes[m
+[32m+[m[32mStatus: completa (evidência, não veredito).[m
+[32m+[m[32m- Comando: node --test "tests/**/*.test.mjs" (cwd server/)[m
+[32m+[m[32m- Resultado: tests 102, pass 98, fail 1, skipped 3, duration 37105ms[m
+[32m+[m[32m- Falha: tests\final-review-fixes.test.mjs:36 — ENOENT ao ler supabase/migrations/0003_open_order_table_required.sql (diretório de migrações não existe). Pré-existente, não relacionada às alterações de auth.[m
+[32m+[m[32m- Saída completa: sdd/2026-12-09-auth-routes-dev-prod/baseline-test-output.txt[m
+[32m+[m[32m- Classificação: não auto-aceitar; a falha de migração é uma pendência secundária listada ao final.[m
+[32m+[m
+[32m+[m[32m### Task 5: Commit das correções aplicadas[m
+[32m+[m[32mStatus: completa.[m
+[32m+[m[32m- Commit efetuado (aprovação do usuário encerrou a regra mestra "sem commit").[m
+[32m+[m[32m- Arquivos: server/package.json, server/src/routes/auth.js, server/tests/companies.routes.test.mjs, src/js/config.js.[m
+[32m+[m[32m- .env NÃO commitado (gitignored; segredos mantidos fora do histórico).[m
+[32m+[m[32m- dist-commander.zip não incluído (artefato binário fora do escopo do auth).[m
+[32m+[m[32m- git log HEAD: 0e8a9af auth: cookie session cross-site SameSite=None Secure; dev .env e proxy Redis; script dev --env-file[m
+[32m+[m
+[32m+[m[32m### Task 5: Commit das correções aplicadas[m
+[32m+[m[32mStatus: completa (commit 0e8a9af).[m
+[32m+[m
+[32m+[m[32m### Tasks 6–9: Ações de deploy e e2e do usuário (aprovadas, pendentes de execução pelo usuário)[m
+[32m+[m[32mEstas tarefas exigem acesso externo (Railway CLI autenticado, Cloudflare/Wrangler, produção ao vivo) e credenciais que não estão neste worktree. Não são executadas pelo agente. Passo a passo para o usuário:[m
+[32m+[m
+[32m+[m[32mTask 6 — Rebuild + deploy do frontend (A3):[m
+[32m+[m[32m1. Confirmar diretório dist/ (Vite) e destino Cloudflare (commander.dejesusrodrigoneves.workers.dev).[m
+[32m+[m[32m2. Rodar npm run build na raiz. (Nota: falha no sandbox por EPERM/ESPAWN; executar no terminal próprio.)[m
+[32m+[m[32m3. Publicar: não há wrangler.toml/wrangler.jsonc/_worker em dist/ nem script de publish no root package.json — o usuário informa/confirma o método (CLI, dashboard ou CI).[m
+[32m+[m[32m4. Artefato: hash do assets/index-*.js publicado deve diferir de index-BDGDaQpW.js.[m
+[32m+[m
+[32m+[m[32mTask 7 — Verificação e2e CORS + credenciais:[m
+[32m+[m[32m1. Preflight: curl -i -X OPTIONS https://natural-rejoicing-production-42088d9e.up.railway.app/api/auth/login -H "Origin: https://commander.dejesusrodrigoneves.workers.dev" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type" → esperado 2xx, Access-Control-Allow-Origin ecoando a ORIGEM EXATA (não *), Access-Control-Allow-Credentials: true.[m
+[32m+[m[32m2. Resposta real: POST /login com Origin e -c cookies.txt → Set-Cookie: session=...; SameSite=None; Secure; HttpOnly; Path=/.[m
+[32m+[m[32m3. Origem não permitida (ex: https://exemplo.com) → sem Access-Control-Allow-Origin permitindo.[m
+[32m+[m
+[32m+[m[32mTask 8 — Validação e2e produção (A4):[m
+[32m+[m[32m1. Dados de teste: empresa com sufixo identificável (ex: +teste-plano); limpeza segura após via Supabase dashboard (rota de deleção de empresa não confirmada no repo).[m
+[32m+[m[32m2. Login: cookie session SameSite=None; Secure; HttpOnly; Path=/ e enviado nos fetch subsequentes (Network → Cookie).[m
+[32m+[m[32m3. Matriz de códigos: /api/auth/me com sessão → 200; sem cookie → 401 unauthenticated; cookie inválido → 401 session_expired; auth indisponível → 503 auth_misconfigured.[m
+[32m+[m[32m4. Logout: cookie removido do navegador E sessão revogada no servidor — reapresentar cookie antigo → /api/auth/me deve retornar 401 session_expired.[m
+[32m+[m[32m5. Fluxo: mesa → pedido → itens → fechar caixa; registrar códigos reais de cada rota (nem tudo é 200).[m
+[32m+[m[32m6. Matriz de navegadores: Chrome (espera-se funcionar), Safari/ITP (espera-se falhar — cookies cross-site bloqueados por padrão), Firefox/ETP (verificar), navegador com "bloquear cookies de terceiros" (espera-se falhar). Registrar resultado por navegador.[m
+[32m+[m[32m7. Cobertura: amostra (login/me/logout/companies/mesas/pedidos/caixa), NÃO cobertura total; listar rotas autenticadas sem teste: /mfa/verify, /mfa/enable, /mfa/disable, /auth/identities.[m
+[32m+[m
+[32m+[m[32mTask 9 — Validação dev local (B4):[m
+[32m+[m[32m1. cd server && npm run dev → log Redis pronto, sem authProblems.[m
+[32m+[m[32m2. npm run dev na raiz → proxy same-origin /api → http://localhost:3000.[m
+[32m+[m[32m3. Hostname/protocolo: http://localhost:5173 vs http://127.0.0.1:5173 são origens diferentes; verificar login em ambos.[m
+[32m+[m[32m4. Matriz de códigos: /api/auth/me sem sessão → 401; POST /api/companies autenticado → 201; sessão inexistente → 401 session_expired.[m
+[32m+[m[32m5. Dev usa Redis e Supabase de PRODUÇÃO (compartilhados) — confirmar política de limpeza dos dados de teste.[m
+[32m+[m
+[32m+[m[32m### Revisão final da branch[m
+[32m+[m[32mStatus: completa (self-review, sem subagent tool disponível para code-review).[m
+[32m+[m[32m- Commit 0e8a9af contém exatamente 4 arquivos: server/package.json, server/src/routes/auth.js, server/tests/companies.routes.test.mjs, src/js/config.js.[m
+[32m+[m[32m- Nenhum segredo (ENCRYPTION_KEY, REDIS_URL, SUPABASE_*) aparece no diff do commit.[m
+[32m+[m[32m- .env não está no commit (gitignored; apenas mencionado na mensagem do commit).[m
+[32m+[m[32m- Baseline de testes: 98/102 passam; 1 falha pré-existente (migration 0003 ausente) documentada.[m
+[32m+[m[32m- Plano revisado (rev.2) em docs/superpowers/plans/2026-12-09-auth-routes-dev-prod.md: segredos substituídos por nomes de variáveis; diagnóstico __Host- corrigido; matriz de navegadores, CORS/CSRF, matriz de códigos, logout detalhado, env em camadas, baseline sem veredito automático, deploy sem comando Cloudflare inventado, Tasks 1-4 com critério de parada.[m
+[32m+[m
+[32m+[m[32m## Rulings feitos nesta execução[m
+[32m+[m
+[32m+[m[32m1. Ruling: execução inline sem scripts task-start/task-done (inexistentes neste checkout) — ledger/todos mantidos manualmente em sdd/2026-12-09-auth-routes-dev-prod/progress.md. Custo se errado: rastreamento menos formal, mas todo o contexto está registrado.[m
+[32m+[m[32m2. Ruling: Task 0 (rotação de segredos) não executada — diferida pelo usuário ("chaves serão rotacionadas posteriormente") + ação sensível à segurança. Custo: credenciais possivelmente expostas permanecem até o usuário rotacionar.[m
+[32m+[m[32m3. Ruling: commit 0e8a9af efetuado com as 4 correções já aprovadas (aprovação do usuário encerrou a regra mestra "sem commit"). Custo: nenhum, era a intenção.[m
+[32m+[m[32m4. Ruling: dist-commander.zip não incluído no commit — artefato binário fora do escopo do auth. Custo: nenhum.[m
+[32m+[m[32m5. Ruling: falha de teste final-review-fixes.test.mjs (migration 0003 ausente) classificada como pré-existente e fora do escopo do plano de auth. Custo: se fosse regressão, estaria mascarada — mas o diretório de migrações não existe, confirmando pré-existência.[m
+[32m+[m
+[32m+[m[32m## Pendências para o usuário (Tasks 6-9)[m
+[32m+[m[32mVer passo a passo detalhado no ledger (Tasks 6-9). Nenhuma pode ser executada pelo agente (exige Railway CLI autenticado, Cloudflare/Wrangler e produção ao vivo).[m
+[32m+[m

@@ -13,3 +13,11 @@ test("CSS de impressão configura 80 mm e isola o cupom",()=>{
  const css=fs.readFileSync(new URL("../styles/print.css",import.meta.url),"utf8");
  assert.match(css,/@page/);assert.match(css,/80mm/);assert.match(css,/@media print/);assert.match(css,/print-receipt/);
 });
+
+test("recibo mostra o nome do cliente quando presente", async () => {
+  const { buildReceiptHtml } = await import("../js/utils/receipt.js");
+  const html = buildReceiptHtml({ tableNumber: 8, status: "closed", total: 24, customerName: "Ana", items: [], closedAt: "2026-12-03T12:00:00Z" }, { barName: "Meu Bar" });
+  assert.ok(html.includes("Ana"), "nome do cliente ausente no recibo");
+  const sem = buildReceiptHtml({ tableNumber: 8, status: "open", total: 0, items: [] }, { barName: "Meu Bar" });
+  assert.ok(!sem.includes("Cliente:"), "recibo sem cliente não deve mostrar a linha");
+});
