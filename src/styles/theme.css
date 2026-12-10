@@ -653,3 +653,63 @@ body.force-mobile .order-products { grid-template-columns: 1fr; }
   opacity: 1;
   transform: translateY(0);
 }
+
+/* ===== Campos condicionais de pagamento (troco e taxa cartao) ===== */
+.payment-field-group {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--linen);
+  border-radius: 12px;
+}
+.payment-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 600 12px/1.4 var(--font);
+  color: var(--charcoal);
+}
+.payment-field input {
+  padding: 10px 12px;
+  border: 1px solid var(--fog);
+  border-radius: 8px;
+  font: 500 14px/1.4 var(--font);
+  background: var(--paper);
+}
+.payment-field input:focus {
+  border-color: var(--lime);
+  outline: none;
+}
+.change-preview {
+  font: 700 14px/1.4 var(--font);
+  color: var(--spruce);
+  min-height: 20px;
+}
+.change-preview.negative {
+  color: var(--alarm);
+}
+.card-fee-info {
+  font: 500 13px/1.5 var(--font);
+  color: var(--charcoal);
+  padding: 8px 12px;
+  background: var(--linen-mist);
+  border-radius: 8px;
+}
+.card-fee-info .fee-highlight {
+  color: var(--lime);
+  font-weight: 700;
+}
+
+/* ===== Container do valor total + acrescimo (alinhado a direita) ===== */
+.bill-total-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* ===== Acresscimo exibido abaixo do total grande ===== */
+.bill-surcharge {
+  display: block;
+  font: 700 12px/1.4 var(--font);
+  color: var(--alarm);
+  margin-top: 2px;
+}

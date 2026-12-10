@@ -202,7 +202,7 @@
         <aside class="bill-panel">
           <p class="eyebrow">CONTA PARCIAL</p>
           <div id="bill-items"></div>
-          <div class="bill-total"><span>Total parcial</span><strong id="bill-total">R$ 0,00</strong></div>
+          <div class="bill-total"><span>Total parcial</span><div class="bill-total-right"><strong id="bill-total">R$ 0,00</strong><small id="bill-surcharge" class="bill-surcharge" hidden></small></div></div>
           <label class="payment-select">Forma de pagamento
             <select id="payment">
               <option value="Pix">Pagamento: Pix</option>
@@ -211,6 +211,12 @@
               <option value="Cartão de débito">Pagamento: Cartão de débito</option>
             </select>
           </label>
+          <div id="cash-change-group" class="payment-field-group" hidden>
+            <label class="payment-field">Troco para quanto?
+              <input id="cash-received" type="number" min="0" step="0.01" placeholder="Valor recebido pelo cliente">
+              <span id="change-preview" class="change-preview"></span>
+            </label>
+          </div>
           <button class="btn btn-primary bill-close" id="btn-close-order">Fechar conta</button>
           <button class="btn btn-outline bill-print" id="btn-print">Imprimir comanda</button>
           <button class="text-button bill-cancel" id="btn-cancel-order">Cancelar mesa</button>

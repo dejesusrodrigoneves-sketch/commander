@@ -82,6 +82,75 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
     if (busyEl) busyEl.textContent = state.tables.filter(t => t.openOrderId).length;
   }
 
+  function updatePaymentUI() {
+    const paymentSelect = qs("#payment");
+    const cashGroup = qs("#cash-change-group");
+    const cashReceived = qs("#cash-received");
+    const changePreview = qs("#change-preview");
+    const billTotal = qs("#bill-total");
+    const billSurcharge = qs("#bill-surcharge");
+    if (!paymentSelect) return;
+
+    const method = paymentSelect.value;
+    const subtotal = Number(state.order?.total || 0);
+
+    // Taxas de cartao
+    const CARD_RATES = { "Cartão de crédito": 0.06, "Cartão de débito": 0.02 };
+    const rate = CARD_RATES[method] || 0;
+    const fee = Math.round(subtotal * rate * 100) / 100; // acresscimo com centavos
+    const totalWithFee = subtotal + fee;
+
+    // Troco (apenas Dinheiro)
+    if (cashGroup) cashGroup.hidden = method !== "Dinheiro";
+
+    // Valor grande: total COM acrescimo quando cartao, subtotal caso contrario
+    if (billTotal) {
+      billTotal.textContent = formatBRL(rate > 0 ? totalWithFee : subtotal);
+    }
+
+    // Abaixo do valor grande: mostra o acrescimo quando cartao
+    if (billSurcharge) {
+      if (rate > 0) {
+        billSurcharge.hidden = false;
+        const label = method === "Cartão de crédito" ? "Crédito" : "Débito";
+        billSurcharge.textContent = `Acréscimo ${label}: ${formatBRL(fee)}`;
+      } else {
+        billSurcharge.hidden = true;
+        billSurcharge.textContent = "";
+      }
+    }
+
+    // Preview do troco
+    if (changePreview && cashReceived) {
+      const received = Number(cashReceived.value) || 0;
+      if (method === "Dinheiro" && received > 0) {
+        const change = received - subtotal;
+        if (change >= 0) {
+          changePreview.textContent = `Troco: ${formatBRL(change)}`;
+          changePreview.classList.remove("negative");
+        } else {
+          changePreview.textContent = `Faltam ${formatBRL(Math.abs(change))}`;
+          changePreview.classList.add("negative");
+        }
+      } else {
+        changePreview.textContent = "";
+        changePreview.classList.remove("negative");
+      }
+    }
+  }
+
+  function initPaymentUI() {
+    const paymentSelect = qs("#payment");
+    const cashReceived = qs("#cash-received");
+    if (paymentSelect) {
+      paymentSelect.addEventListener("change", updatePaymentUI);
+    }
+    if (cashReceived) {
+      cashReceived.addEventListener("input", updatePaymentUI);
+    }
+    updatePaymentUI();
+  }
+
   function renderOrder() {
     const order = state.order;
     if (!order) return;
@@ -98,6 +167,7 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
       ? order.items.map(renderBillItem).join("")
       : '<div class="empty">Nenhum item adicionado.<br>Selecione um produto ao lado.</div>';
     if (billTotalEl) billTotalEl.textContent = formatBRL(order.total);
+    initPaymentUI();
     renderCatalog();
   }
 
@@ -245,6 +315,18 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
     if (!state.order) return;
     const payment = qs("#payment");
     const paymentMethod = payment?.value || "Pix";
+    const cashReceived = qs("#cash-received");
+    const received = Number(cashReceived?.value) || 0;
+
+    // Se Dinheiro e valor informado menor que total, avisar via overlay confirm
+    if (paymentMethod === "Dinheiro" && received > 0 && received < state.order.total) {
+      const proceed = confirm(
+        `⚠️ Valor recebido (${formatBRL(received)}) é menor que o total (${formatBRL(state.order.total)}).\n` +
+        `Faltam ${formatBRL(state.order.total - received)}. Deseja prosseguir mesmo assim?`
+      );
+      if (!proceed) return;
+    }
+
     if (!confirm(`Confirmar o fechamento da Mesa ${state.order.tableNumber} em ${formatBRL(state.order.total)}?`)) return;
     try {
       const closed = await api.closeOrder(state.order.id, paymentMethod);
