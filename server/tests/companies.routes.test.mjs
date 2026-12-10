@@ -139,7 +139,11 @@ test("GET /api/companies lista empresas do usuário autenticado", async () => {
   const res = await app.inject({
     method: "GET",
     url: "/api/companies",
+ HEAD
     cookies: { '__Host-session': 'fake-session-id' }
+
+    cookies: { session: 'fake-session-id' }
+ feat/commander-plataforma
   });
   // Como requireAuth falha sem Redis real, testa apenas que a rota existe e valida auth
   // (teste de integração completo precisa Redis mockado — coberto em auth/store.test.mjs)

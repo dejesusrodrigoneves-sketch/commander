@@ -32,5 +32,5 @@ Consulte docs/deploy.md para backup, importação, configuração de Supabase/Ra
 ## Aviso de segurança
 
 Esta versão não possui autenticação, conforme decisão aprovada. As chaves ficam somente no backend, mas a API continua pública. Não use service_role no navegador.
-=======
+
 # commander

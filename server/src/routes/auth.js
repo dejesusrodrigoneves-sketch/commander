@@ -76,6 +76,13 @@ export async function authRoutes(app) {
         httpOnly: true,
         secure: true,
         sameSite: 'lax',
+      // Cookie cross-site: o front (workers.dev) e a API (railway.app) sao sites
+      // diferentes, entao o navegador so envia o cookie com SameSite 'none' (+ Secure).
+      // O prefixo __Host- e host-bound e nunca funcionaria cross-site; nome: 'session'.
+      reply.setCookie('session', sessionId, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'none',
         path: '/',
         maxAge: session.expires_in,
       });
@@ -98,6 +105,16 @@ export async function authRoutes(app) {
       try { await deleteSession(sessionId); } catch {}
     }
     reply.clearCookie('__Host-session', { path: '/' });
+    // O cookie de login chama-se 'session' (cross-site, SameSite=None). Os nomes
+    // legados __Host_session (underscore) e __Host-session (hifen) sao aceitos aqui
+    // apenas para limpar sessoes antigas.
+    const sessionId = req.cookies?.session || req.cookies?.['__Host-session'] || req.cookies?.['__Host_session'];
+    if (sessionId) {
+      try { await deleteSession(sessionId); } catch {}
+    }
+    reply.clearCookie('session', { path: '/' });
+    reply.clearCookie('__Host-session', { path: '/' });
+    reply.clearCookie('__Host_session', { path: '/' });
     reply.send({ ok: true });
   });
 
@@ -126,6 +143,10 @@ export async function authRoutes(app) {
     // (__Host_session, com underscore) nunca casava: a sessao seguia viva no Redis
     // ate o TTL em vez de ser revogada aqui.
     const sessionId = req.cookies?.session || req.cookies?.['__Host-session'];
+      // O cookie de login chama-se 'session' (cross-site, SameSite=None). Os nomes
+    // legados __Host_session (underscore) e __Host-session (hifen) sao aceitos aqui
+    // apenas para limpar sessoes antigas.
+    const sessionId = req.cookies?.session || req.cookies?.['__Host-session'] || req.cookies?.['__Host_session'];
       if (sessionId) {
         const sess = await getSession(sessionId);
         if (sess) {
