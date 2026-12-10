@@ -106,21 +106,6 @@ function createOrdersService_internal({ pool, repos }) {
         return getOrderWithItems(client, orderId);
       } catch (err) {
         // Log detalhado do erro PostgreSQL para diagnostico
-        console.error('[addItem] Erro PostgreSQL:', {
-          code: err.code,
-          message: err.message,
-          detail: err.detail,
-          hint: err.hint,
-          constraint: err.constraint,
-          table: err.table,
-          column: err.column,
-          where: err.where,
-          schema: err.schema,
-          severity: err.severity,
-          file: err.file,
-          line: err.line,
-          routine: err.routine
-        });
         // Converter erros PostgreSQL em httpError com codigo adequado
         if (err.code === '42501') {
           throw httpError(403, "insufficient_privileges", "Voce nao tem permissao para acessar este pedido");

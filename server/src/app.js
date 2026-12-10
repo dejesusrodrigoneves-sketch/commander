@@ -17,8 +17,6 @@ import { createAuthClients } from "./auth/clients.js";
 import { resetRedisClient } from "./auth/store.js";
 
 export async function createApp(deps = {}) {
-  console.log("[app] iniciando aplicação...");
-  console.log("[app] allowedOrigins:", deps.config?.allowedOrigins);
   const app = Fastify({ logger: false });
   app.decorate("config", deps.config);
   app.decorate("pool", deps.pool);
@@ -57,12 +55,10 @@ export async function createApp(deps = {}) {
   });
   const origins = deps.config?.allowedOrigins ?? true;
   await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true, credentials: true });
-  console.log("[app] CORS configurado com credentials: true, origens:", origins);
   await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   app.setNotFoundHandler((request, reply) => {
-    console.log("[app] 404 rota não encontrada:", request.method, request.url, "origem:", request.headers.origin);
     reply.status(404).send({ error: { code: "not_found", message: "Rota nao encontrada" } });
   });
 
@@ -127,6 +123,5 @@ export async function createApp(deps = {}) {
   // O prefixo inclui /auth: o frontend (src/js/auth.js) chama /api/auth/login,
   // /api/auth/me etc. Registrar em /api expunha as rotas como /api/login (404 no login).
   await app.register(authRoutes, { prefix: "/api/auth" });
-  console.log("[app] rotas de autenticação registradas em /api/auth (status: " + (auth.supabase ? "ativa" : "DEGRADADA 503") + ")");
   return app;
 }

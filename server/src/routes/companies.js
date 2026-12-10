@@ -67,16 +67,13 @@ export async function companiesRoutes(app) {
         password, // sincroniza a senha informada no cadastro
       });
       if (confirmError) {
-        console.warn('[companies] falha ao sincronizar usuário:', confirmError.message);
         return reply.code(400).send({
           error: { code: 'signup_conflict', message: 'Este email já está cadastrado com outra senha. Use "Entrar" ou recupere sua senha.' }
         });
       }
       if (jaExistia) {
-        console.log('[companies] email já existia no Auth — senha sincronizada para:', email);
       }
     } catch (adminErr) {
-      console.warn('[companies] admin client não disponível para confirmar email:', adminErr.message);
     }
 
 
@@ -132,7 +129,6 @@ export async function companiesRoutes(app) {
           auth: { persistSession: false, autoRefreshToken: false }
         });
         await adminClient.auth.admin.deleteUser(userId);
-        console.log('[companies] usuário Auth órfao removido:', userId);
       } catch (cleanupErr) {
         console.error('[companies] FALHA ao limpar usuário Auth órfao:', cleanupErr.message);
       }

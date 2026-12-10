@@ -40,15 +40,12 @@ export function createRedisClient(url, options = {}) {
   });
   client.on('connect', () => {
     // 'connect' sozinho não garante que o cliente está pronto para operações
-    console.log('[redis] conectado');
   });
   client.on('ready', () => {
     clientReady = true;
-    console.log('[redis] pronto para operações');
   });
   client.on('end', () => {
     clientReady = false;
-    console.log('[redis] conexão encerrada');
   });
   // REMOVIDO: client.connect().catch(...) — o construtor new Redis(url) já inicia conexão automática.
   // Chamar connect() segunda vez causava "Redis is already connecting/connected" + loop de ETIMEDOUT.

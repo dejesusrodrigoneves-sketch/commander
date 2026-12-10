@@ -8,11 +8,7 @@ import { runMigrations } from "../scripts/migrate.js";
 export async function migrateAtBoot(pool) {
   try {
     const applied = await runMigrations(pool);
-    if (applied.length) {
-      console.log("[migrate] aplicadas: " + applied.join(", "));
-    } else {
-      console.log("[migrate] nenhuma migracao pendente");
-    }
+    // migrações aplicadas silenciosamente
     return { applied, error: null };
   } catch (error) {
     const detail = { code: error.code || null, message: error.message };

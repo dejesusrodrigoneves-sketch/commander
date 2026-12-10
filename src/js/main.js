@@ -17,11 +17,9 @@ let currentView = "mesas";
 let currentUser = null;
 
 async function initAuth() {
-  console.log("[main] initAuth() iniciado");
   try {
     const data = await me();
     currentUser = data.user;
-    console.log("[main] usuário autenticado:", currentUser.email, "role:", currentUser.role, "empresaId:", currentUser.empresaId);
     return true;
   } catch (e) {
     console.log("[main] initAuth falhou (usuário não autenticado):", e.message);
@@ -42,7 +40,6 @@ function showLoginView() {
   document.querySelector("#view-login").hidden = false;
   document.querySelector("#view-login").classList.add("active");
   document.querySelector("nav.main-nav").hidden = true;
-  console.log("[main] tela de login exibida");
 }
 
 function requireAuth() {
@@ -115,7 +112,6 @@ async function showView(view) {
 qs("#btn-go-cash").addEventListener("click", () => showView("caixa"));
 
 qs("#btn-logout").addEventListener("click", async () => {
-  console.log("[main] clicou em logout");
   await logout();
   currentUser = null;
   document.querySelector("#view-mesas").hidden = true;
@@ -133,7 +129,6 @@ qs("#login-form").addEventListener("submit", async event => {
   const errorEl = document.querySelector("#login-error");
   errorEl.hidden = true;
   try {
-    console.log("[main] tentativa de login:", email);
     await withLoading("login", async () => {
       await auth.login(email, password);
       currentUser = await me();
@@ -191,7 +186,6 @@ initAuth().then(ok => {
       qs("#tables").innerHTML = '<div class="empty">API indisponível. Tente recarregar a página.</div>';
     });
   } else {
-    console.log("[main] usuário não autenticado, mostrando login");
     showLoginView();
   }
 });
