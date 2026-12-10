@@ -3,6 +3,7 @@ import helmet from "@fastify/helmet";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import multipart from "@fastify/multipart";
+import cookie from "@fastify/cookie";
 import { healthRoutes } from "./routes/health.js";
 import { tablesRoutes } from "./routes/tables.js";
 import { ordersRoutes } from "./routes/orders.js";
@@ -49,6 +50,11 @@ export async function createApp(deps = {}) {
   });
 
   await app.register(helmet);
+  await app.register(cookie, {
+    secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
+    hook: 'onRequest',
+    parseOptions: {}
+  });
   const origins = deps.config?.allowedOrigins ?? true;
   await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true, credentials: true });
   console.log("[app] CORS configurado com credentials: true, origens:", origins);
@@ -63,7 +69,24 @@ export async function createApp(deps = {}) {
   app.setErrorHandler((error, request, reply) => {
     const isValidation = error.name === "ZodError" || Array.isArray(error.validation);
     const status = isValidation ? 400 : error.statusCode && error.statusCode >= 400 ? error.statusCode : 500;
-    if (status >= 500) console.error("[api] erro interno:", error.message);
+    if (status >= 500) {
+      console.error("[api] erro interno:", {
+        message: error.message,
+        code: error.code,
+        detail: error.detail,
+        hint: error.hint,
+        constraint: error.constraint,
+        table: error.table,
+        column: error.column,
+        where: error.where,
+        schema: error.schema,
+        severity: error.severity,
+        file: error.file,
+        line: error.line,
+        routine: error.routine,
+        stack: error.stack
+      });
+    }
     reply.status(status).send({
       error: {
         code: isValidation ? "invalid_body" : status >= 500 ? "internal_error" : error.code || "bad_request",

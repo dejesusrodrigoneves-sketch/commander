@@ -600,3 +600,56 @@ body.force-mobile .order-modal { max-height: 100dvh; border-radius: 0; }
 body.force-mobile .order-body { grid-template-columns: 1fr; overflow-y: auto; }
 body.force-mobile .order-catalog, body.force-mobile .bill-panel { overflow: visible; padding: 18px; }
 body.force-mobile .order-products { grid-template-columns: 1fr; }
+
+/* ===== Loading Overlay (Spinner + Texto Dinamico) ===== */
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(4px);
+  transition: opacity 200ms ease;
+}
+.loading-overlay[hidden] {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+}
+.loading-modal {
+  background: var(--paper);
+  border: 1px solid var(--fog);
+  border-radius: var(--radius-xl, 24px);
+  padding: 40px 48px;
+  max-width: 360px;
+  text-align: center;
+  box-shadow: var(--shadow-xl);
+}
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--fog);
+  border-top-color: var(--lime);
+  border-radius: 50%;
+  animation: spinner-rotate 1s linear infinite;
+  margin: 0 auto 20px;
+}
+@keyframes spinner-rotate {
+  to { transform: rotate(360deg); }
+}
+.loading-text {
+  margin: 0;
+  color: var(--charcoal);
+  font: 500 16px/1.5 var(--font);
+  min-height: 24px;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.loading-text.fade-out {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.loading-text.fade-in {
+  opacity: 1;
+  transform: translateY(0);
+}

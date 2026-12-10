@@ -44,11 +44,24 @@ export async function authRoutes(app) {
         return;
       }
       const { user, session } = data;
-      const { data: profile } = await supabase
-        .from('usuarios')
-        .select('id, email, nome, role, empresa_id, mfa_enabled')
-        .eq('id', user.id)
-        .single();
+      // Perfil lido via pool (owner, bypassa RLS). O client ANON nao enxerga a
+      // tabela usuarios sem sessao anexada (auth.uid() = NULL -> RLS bloqueia),
+      // o que causava 401 profile_not_found mesmo com o registro existente.
+      let profile = null;
+      const byId = await app.pool.query(
+        'SELECT id, email, nome, role, empresa_id, mfa_enabled FROM usuarios WHERE id = $1',
+        [user.id]
+      );
+      profile = byId.rows[0] || null;
+      if (!profile) {
+        // Fallback: buscar por email (identidade pode ter mudado no Auth apos recriacao)
+        const byEmail = await app.pool.query(
+          'SELECT id, email, nome, role, empresa_id, mfa_enabled FROM usuarios WHERE email = $1',
+          [user.email]
+        );
+        profile = byEmail.rows[0] || null;
+        // Usamos o id interno da tabela usuarios (não alteramos, pois é FK de usuarios_empresas)
+        }
       if (!profile) {
         reply.code(401).send({ error: { code: 'profile_not_found', message: 'Perfil de usuário não encontrado' } });
         return;
@@ -72,10 +85,6 @@ export async function authRoutes(app) {
         sessData.mfaVerified,
       );
       await saveSession(sessionId, full, session.expires_in);
-      reply.setCookie('__Host-session', sessionId, {
-        httpOnly: true,
-        secure: true,
-        sameSite: 'lax',
       // Cookie cross-site: o front (workers.dev) e a API (railway.app) sao sites
       // diferentes, entao o navegador so envia o cookie com SameSite 'none' (+ Secure).
       // O prefixo __Host- e host-bound e nunca funcionaria cross-site; nome: 'session'.
@@ -97,14 +106,6 @@ export async function authRoutes(app) {
   });
 
   app.post('/logout', async (req, reply) => {
-    // O cookie definido no login chama-se __Host-session (com hifen). O nome antigo
-    // (__Host_session, com underscore) nunca casava: a sessao seguia viva no Redis
-    // ate o TTL em vez de ser revogada aqui.
-    const sessionId = req.cookies?.session || req.cookies?.['__Host-session'];
-    if (sessionId) {
-      try { await deleteSession(sessionId); } catch {}
-    }
-    reply.clearCookie('__Host-session', { path: '/' });
     // O cookie de login chama-se 'session' (cross-site, SameSite=None). Os nomes
     // legados __Host_session (underscore) e __Host-session (hifen) sao aceitos aqui
     // apenas para limpar sessoes antigas.
@@ -139,10 +140,6 @@ export async function authRoutes(app) {
         reply.code(401).send({ error: { code: 'invalid_mfa', message: 'Código inválido' } });
         return;
       }
-      // O cookie definido no login chama-se __Host-session (com hifen). O nome antigo
-    // (__Host_session, com underscore) nunca casava: a sessao seguia viva no Redis
-    // ate o TTL em vez de ser revogada aqui.
-    const sessionId = req.cookies?.session || req.cookies?.['__Host-session'];
       // O cookie de login chama-se 'session' (cross-site, SameSite=None). Os nomes
     // legados __Host_session (underscore) e __Host-session (hifen) sao aceitos aqui
     // apenas para limpar sessoes antigas.
@@ -221,17 +218,13 @@ export async function authRoutes(app) {
         return;
       }
       // Criar perfil na tabela usuarios
-      const { error: profileError } = await supabase
-        .from('usuarios')
-        .insert({
-          id: data.user.id,
-          email: data.user.email,
-          nome: name || data.user.email.split('@')[0],
-          role: 'funcionario',
-          empresa_id: null,
-          mfa_enabled: false,
-        });
-      if (profileError) {
+      // Criar perfil na tabela usuarios via pool (client ANON e bloqueado por RLS)
+      try {
+        await app.pool.query(
+          'INSERT INTO usuarios (id, email, nome, role, empresa_id, mfa_enabled) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (email) DO NOTHING',
+          [data.user.id, data.user.email, name || data.user.email.split('@')[0], 'funcionario', null, false]
+        );
+      } catch (profileError) {
         console.error('[auth/register] erro ao criar perfil:', profileError);
       }
       reply.send({

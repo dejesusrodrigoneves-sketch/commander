@@ -95,7 +95,7 @@ export async function saveSession(sessionId, data, ttlSeconds) {
     expires_in: Math.floor((data.expiresAt - Date.now()) / 1000),
     expires_at: data.expiresAt,
   });
-  await redis.set(key, value, { EX: ttlSeconds });
+  await redis.set(key, value, 'EX', ttlSeconds);
   await redis.hset('sess:meta:' + hashSessionId(sessionId), {
     userId: data.userId,
     email: data.email,

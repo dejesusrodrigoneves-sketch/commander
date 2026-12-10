@@ -85,24 +85,58 @@ function createOrdersService_internal({ pool, repos }) {
     get: (id) => getOrderWithItems(pool, id),
     receipt: (id) => getOrderWithItems(pool, id),
     addItem: (orderId, productId) => withTx(pool, async (client) => {
-      await lockOpenOrder(client, orderId);
-      const product = (await repos.products.getById(client, productId)).rows[0];
-      if (!product || !product.active) throw httpError(409, "product_unavailable", "Produto indisponivel para venda");
-      const existing = (await repos.orders.items.findByProduct(client, orderId, productId)).rows[0];
-      if (existing) {
-        const qty = existing.quantity + 1;
-        await repos.orders.items.updateQuantity(client, existing.id, qty, lineTotal(existing.unit_price, qty));
-      } else {
-        await repos.orders.items.insert(client, {
-          orderId,
-          productId,
-          productName: product.name,
-          unitPrice: product.price,
-          quantity: 1,
-          lineTotal: lineTotal(product.price, 1)
+      try {
+        await lockOpenOrder(client, orderId);
+        const product = (await repos.products.getById(client, productId)).rows[0];
+        if (!product || !product.active) throw httpError(409, "product_unavailable", "Produto indisponivel para venda");
+        const existing = (await repos.orders.items.findByProduct(client, orderId, productId)).rows[0];
+        if (existing) {
+          const qty = existing.quantity + 1;
+          await repos.orders.items.updateQuantity(client, existing.id, qty, lineTotal(existing.unit_price, qty));
+        } else {
+          await repos.orders.items.insert(client, {
+            orderId,
+            productId,
+            productName: product.name,
+            unitPrice: product.price,
+            quantity: 1,
+            lineTotal: lineTotal(product.price, 1)
+          });
+        }
+        return getOrderWithItems(client, orderId);
+      } catch (err) {
+        // Log detalhado do erro PostgreSQL para diagnostico
+        console.error('[addItem] Erro PostgreSQL:', {
+          code: err.code,
+          message: err.message,
+          detail: err.detail,
+          hint: err.hint,
+          constraint: err.constraint,
+          table: err.table,
+          column: err.column,
+          where: err.where,
+          schema: err.schema,
+          severity: err.severity,
+          file: err.file,
+          line: err.line,
+          routine: err.routine
         });
+        // Converter erros PostgreSQL em httpError com codigo adequado
+        if (err.code === '42501') {
+          throw httpError(403, "insufficient_privileges", "Voce nao tem permissao para acessar este pedido");
+        }
+        if (err.code === '23503') {
+          throw httpError(400, "invalid_reference", "Referencia invalida para pedido ou produto");
+        }
+        if (err.code === '23502') {
+          throw httpError(400, "missing_required_field", "Campo obrigatorio ausente");
+        }
+        if (err.code === '23505') {
+          throw httpError(409, "duplicate_item", "Item ja existe na comanda");
+        }
+        if (err.statusCode) throw err; // ja e um httpError
+        throw httpError(500, "database_error", "Erro ao adicionar item ao pedido");
       }
-      return getOrderWithItems(client, orderId);
     }),
     setItemQuantity: (orderId, productId, quantity) => withTx(pool, async (client) => {
       await lockOpenOrder(client, orderId);

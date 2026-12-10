@@ -110,27 +110,27 @@ export function createRepositories() {
         },
         findByProduct: (db, orderId, productId, empresaId) => {
           const params = [orderId, productId];
-          let where = "where oi.order_id = $" + params.length + " and oi.product_id = $" + (params.length + 1);
+          let where = "where oi.order_id = $1::uuid and oi.product_id = $2::uuid";
           if (empresaId) { params.push(empresaId); where += " AND o.empresa_id = $" + params.length; }
           return db.query("select oi.* from order_items oi join orders o on o.id = oi.order_id " + where, params);
         },
         getById: (db, orderId, itemId, empresaId) => {
           const params = [orderId, itemId];
-          let where = "where oi.order_id = $" + params.length + " and oi.id = $" + (params.length + 1);
+          let where = "where oi.order_id = $1::uuid and oi.id = $2::uuid";
           if (empresaId) { params.push(empresaId); where += " AND o.empresa_id = $" + params.length; }
           return db.query("select oi.* from order_items oi join orders o on o.id = oi.order_id " + where, params);
         },
         insert: (db, item, empresaId) => db.query(
 
-          "insert into order_items (order_id, product_id, product_name, unit_price, quantity, line_total) values ($1, $2, $3, $4, $5, $6) returning *",
+          "insert into order_items (order_id, product_id, product_name, unit_price, quantity, line_total) values ($1::uuid, $2::uuid, $3, $4, $5, $6) returning *",
           [item.orderId, item.productId, item.productName, item.unitPrice, item.quantity, item.lineTotal],
         ),
         updateQuantity: (db, id, quantity, lineTotalValue) => db.query(
 
-          "update order_items set quantity = $2, line_total = $3 where id = $1 returning *",
+          "update order_items set quantity = $2, line_total = $3 where id = $1::uuid returning *",
           [id, quantity, lineTotalValue],
         ),
-        remove: (db, id) => db.query("delete from order_items where id = $1", [id]),
+        remove: (db, id) => db.query("delete from order_items where id = $1::uuid", [id]),
       },
     },
     categories: {
@@ -188,13 +188,13 @@ export function createRepositories() {
       },
       getById: (db, id, empresaId) => {
         const params = [id];
-        let where = "where id = $" + params.length;
+        let where = "where id = $1::uuid";
         if (empresaId) { params.push(empresaId); where += " AND empresa_id = $" + params.length; }
         return db.query("select * from products " + where, params);
       },
       create: (db, p, empresaId) => db.query(
 
-        "insert into products (category_id, name, description, price, active, empresa_id) values ($1, $2, $3, $4, $5, $6) returning *",
+        "insert into products (category_id, name, description, price, active, empresa_id) values ($1::uuid, $2, $3, $4, $5, $6) returning *",
         [p.categoryId, p.name, p.description, p.price, p.active, empresaId ?? null],
       ),
       update: (db, id, p, empresaId) => {
@@ -209,13 +209,13 @@ export function createRepositories() {
         if (empresaId) { params.push(empresaId); sets.push("empresa_id = $" + params.length); }
         return db.query(
 
-          "update products set " + sets.join(", ") + " where id = $" + params[0] + " returning *",
+          "update products set " + sets.join(", ") + " where id = $1::uuid returning *",
           params,
         );
       },
       isInOpenOrder: (db, id, empresaId) => {
         const params = [id];
-        let where = "where oi.product_id = $" + params.length + " and o.status = 'open'";
+        let where = "where oi.product_id = $1::uuid and o.status = 'open'";
         if (empresaId) { params.push(empresaId); where += " AND o.empresa_id = $" + params.length; }
         return db.query("select 1 from order_items oi join orders o on o.id = oi.order_id " + where + " limit 1", params);
       },

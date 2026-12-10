@@ -9,6 +9,7 @@ import { formatBRL } from "./utils/money.js";
 import { qs } from "./utils/dom.js";
 import { loadInitialData } from "./bootstrap.js";
 import { auth, me, logout } from "./auth.js";
+import { withLoading } from "./utils/loading.js";
 import { applyViewVisibility } from "./navigation.js";
 
 const api = createApiClient(API_BASE_URL);
@@ -31,9 +32,13 @@ async function initAuth() {
 }
 
 function showLoginView() {
+  // Nada autenticado visível: remove active das views protegidas (defesa contra flash)
   document.querySelector("#view-mesas").hidden = true;
   document.querySelector("#view-produtos").hidden = true;
   document.querySelector("#view-caixa").hidden = true;
+  document.querySelector("#view-mesas").classList.remove("active");
+  document.querySelector("#view-produtos").classList.remove("active");
+  document.querySelector("#view-caixa").classList.remove("active");
   document.querySelector("#view-login").hidden = false;
   document.querySelector("#view-login").classList.add("active");
   document.querySelector("nav.main-nav").hidden = true;
@@ -129,10 +134,12 @@ qs("#login-form").addEventListener("submit", async event => {
   errorEl.hidden = true;
   try {
     console.log("[main] tentativa de login:", email);
-    await auth.login(email, password);
-    currentUser = await me();
-    showAuthenticatedView();
-    await refreshAll();
+    await withLoading("login", async () => {
+      await auth.login(email, password);
+      currentUser = await me();
+      showAuthenticatedView();
+      await refreshAll();
+    });
   } catch (err) {
     errorEl.hidden = false;
     errorEl.textContent = err.message || "Falha ao fazer login";
@@ -159,11 +166,13 @@ qs("#register-company-form").addEventListener("submit", async event => {
   const errorEl = document.querySelector("#reg-error");
   errorEl.hidden = true;
   try {
-    await auth.createCompany({ name, email, password, nome: name });
-    await auth.login(email, password);
-    currentUser = await me();
-    showAuthenticatedView();
-    await refreshAll();
+    await withLoading("createCompany", async () => {
+      await auth.createCompany({ name, email, password, nome: name });
+      await auth.login(email, password);
+      currentUser = await me();
+      showAuthenticatedView();
+      await refreshAll();
+    });
   } catch (err) {
     errorEl.hidden = false;
     errorEl.textContent = err.message || "Falha ao criar empresa";

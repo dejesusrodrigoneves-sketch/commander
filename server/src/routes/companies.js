@@ -41,6 +41,12 @@ export async function companiesRoutes(app) {
     });
 
     if (signUpError || !signUpData.user) {
+      // Tratar rate limit do Supabase (429 email rate limit exceeded)
+      if (signUpError?.status === 429 || signUpError?.message?.includes('rate limit')) {
+        return reply.code(429).send({
+          error: { code: 'rate_limit_exceeded', message: 'Muitas tentativas de cadastro. Aguarde alguns minutos e tente novamente.' }
+        });
+      }
       return reply.code(400).send({
         error: { code: 'signup_error', message: signUpError?.message || 'Não foi possível criar o usuário' }
       });
@@ -48,24 +54,35 @@ export async function companiesRoutes(app) {
 
     const userId = signUpData.user.id;
 
-    // 1b) Auto-confirmar email do usuário (evita 401 no login posterior).
-    // Usa Admin API com Service Role (disponível via app.auth.supabase que foi criado com anon key,
-    // mas para admin operations precisamos do client com service_role).
-    // O app tem access ao config com SUPABASE_SERVICE_ROLE_KEY via app.config.
+    // Usa Admin API com Service Role. Se o email já existia no Auth, atualiza a senha.
     try {
       const { createClient } = await import('@supabase/supabase-js');
       const adminClient = createClient(app.config.supabaseUrl, app.config.supabaseServiceRoleKey, {
         auth: { persistSession: false, autoRefreshToken: false }
       });
-      const { error: confirmError } = await adminClient.auth.admin.updateUserById(userId, { email_confirm: true });
+      // Detecta se o email já existia (Supabase retorna identities: [] sem erro)
+      const jaExistia = Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0;
+      const { error: confirmError } = await adminClient.auth.admin.updateUserById(userId, {
+        email_confirm: true,
+        password, // sincroniza a senha informada no cadastro
+      });
       if (confirmError) {
-        console.warn('[companies] falha ao auto-confirmar email:', confirmError.message);
-        // Não falha o onboarding — usuário pode confirmar via email depois
+        console.warn('[companies] falha ao sincronizar usuário:', confirmError.message);
+        return reply.code(400).send({
+          error: { code: 'signup_conflict', message: 'Este email já está cadastrado com outra senha. Use "Entrar" ou recupere sua senha.' }
+        });
+      }
+      if (jaExistia) {
+        console.log('[companies] email já existia no Auth — senha sincronizada para:', email);
       }
     } catch (adminErr) {
       console.warn('[companies] admin client não disponível para confirmar email:', adminErr.message);
     }
 
+
+    // Verificação de consistência: não alteramos id da tabela usuarios
+    // (usuarios.id é FK de usuarios_empresas, não pode ser atualizado).
+    // O login usa fallback por email, então o id interno é suficiente.
     // 2) Criar empresa + perfil + vínculo em transação no Postgres (pool = owner, bypassa RLS)
     const client = await pool.connect();
     try {
