@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.js";
 import { createApp } from "../src/app.js";
+import { sessionFor, cookie } from "./helpers/sessions.mjs";
 
 const env = {
   DATABASE_URL: "postgres://u:p@localhost:5432/db",
@@ -134,19 +135,13 @@ test("GET /api/companies 401 sem autenticação", async () => {
 
 test("GET /api/companies lista empresas do usuário autenticado", async () => {
   const app = await makeApp();
-  // Mock requireAuth via injetar sessão no cookie (simulado via hook interno)
-  // Usa pool fake que já retorna dados no SELECT
+  const sess = await sessionFor({ userId: "comp-admin" });
   const res = await app.inject({
     method: "GET",
     url: "/api/companies",
- HEAD
-    cookies: { '__Host-session': 'fake-session-id' }
-
-    cookies: { session: 'fake-session-id' }
- feat/commander-plataforma
+    headers: { cookie: "session=" + sess }
   });
-  // Como requireAuth falha sem Redis real, testa apenas que a rota existe e valida auth
-  // (teste de integração completo precisa Redis mockado — coberto em auth/store.test.mjs)
-  assert.ok([200, 401, 503].includes(res.statusCode));
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json()[0].nome, "Empresa Teste");
   await app.close();
 });

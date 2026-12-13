@@ -17,7 +17,7 @@
       <span class="brand-mark">C<span>.</span></span>
       <span><strong>COMMANDER</strong><small>MEU BAR</small></span>
     </a>
-    <nav class="main-nav" aria-label="Navegação principal">
+    <nav class="main-nav" aria-label="Navegação principal" hidden>
       <button id="nav-mesas" class="active" data-screen="mesas"><span class="nav-dot"></span>Mesas</button>
       <button id="nav-produtos" data-screen="produtos">Produtos</button>
       <button id="nav-caixa" data-screen="caixa">Caixa</button>
@@ -30,7 +30,7 @@
   </header>
 
   <main>
-    <section id="view-mesas" class="screen">
+    <section id="view-mesas" class="screen" hidden>
       <div class="page-intro">
         <div>
           <p class="eyebrow">OPERAÇÃO · <span id="today-label"></span></p>
@@ -116,13 +116,6 @@
           <div><p class="eyebrow">TURNOS ANTERIORES</p><h3>Histórico de caixas</h3></div>
         </div>
         <div id="cash-history"></div>
-      </section>
-      <section class="cash-card import-section">
-        <p class="eyebrow">DADOS ANTIGOS</p>
-        <h3>Importar backup JSON</h3>
-        <p>Use o arquivo commander-legacy-export.json gerado no sistema local.</p>
-        <input id="import-file" type="file" accept="application/json">
-        <div id="import-panel"></div>
       </section>
     </section>
   

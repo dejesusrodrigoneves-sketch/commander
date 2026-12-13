@@ -1,6 +1,7 @@
+import { requireEmpresa } from '../auth/middleware.js';
 export async function cashRoutes(app) {
-  app.get("/cash/current", async () => app.services.cash.getCurrent());
-  app.post("/cash/open", {
+  app.get("/cash/current", { preHandler: [requireEmpresa] }, async (req) => app.services.cash.getCurrent({ empresaId: req.user.empresaId }));
+  app.post("/cash/open", { preHandler: [requireEmpresa],
     schema: {
       body: {
         type: "object",
@@ -10,10 +11,10 @@ export async function cashRoutes(app) {
       }
     }
   }, async (req, reply) => {
-    const reg = await app.services.cash.open(req.body);
+    const reg = await app.services.cash.open({ ...req.body, empresaId: req.user.empresaId });
     reply.status(201).send(reg);
   });
-  app.post("/cash/movements", {
+  app.post("/cash/movements", { preHandler: [requireEmpresa],
     schema: {
       body: {
         type: "object",
@@ -27,10 +28,10 @@ export async function cashRoutes(app) {
       }
     }
   }, async (req, reply) => {
-    const movement = await app.services.cash.addMovement(req.body);
+    const movement = await app.services.cash.addMovement({ ...req.body, empresaId: req.user.empresaId });
     reply.status(201).send(movement);
   });
-  app.post("/cash/close", {
+  app.post("/cash/close", { preHandler: [requireEmpresa],
     schema: {
       body: {
         type: "object",
@@ -41,7 +42,7 @@ export async function cashRoutes(app) {
         required: ["informedCash"]
       }
     }
-  }, async (req) => app.services.cash.close(req.body));
-  app.get("/cash/history", async (req) => app.services.cash.history(req.query));
-  app.get("/cash/:id/report", async (req) => app.services.cash.report(req.params.id));
+  }, async (req) => app.services.cash.close({ ...req.body, empresaId: req.user.empresaId }));
+  app.get("/cash/history", { preHandler: [requireEmpresa] }, async (req) => app.services.cash.history({ ...req.query, empresaId: req.user.empresaId }));
+  app.get('/cash/:id/report', { preHandler: [requireEmpresa] }, async (req, reply) => app.services.cash.report({ id: req.params.id, empresaId: req.user.empresaId }));
 }

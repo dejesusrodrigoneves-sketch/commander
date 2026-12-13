@@ -1,7 +1,8 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.js";
 import { createApp } from "../src/app.js";
+import { sessionFor, cookie } from "./helpers/sessions.mjs";
 
 const env = {
   DATABASE_URL: "postgres://u:p@localhost:5432/db",
@@ -43,7 +44,8 @@ async function makeApp() {
 
 test("GET /api/tables lista mesas", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "GET", url: "/api/tables" });
+  const sess = await sessionFor({ userId: "r-orders.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "GET", url: "/api/tables" });
   assert.equal(res.statusCode, 200);
   assert.equal(res.json()[0].number, 1);
   await app.close();
@@ -51,16 +53,18 @@ test("GET /api/tables lista mesas", async () => {
 
 test("POST /api/tables cria mesa e valida numero", async () => {
   const app = await makeApp();
-  const ok = await app.inject({ method: "POST", url: "/api/tables", payload: { number: 5 } });
+  const sess = await sessionFor({ userId: "r-orders.routes" });
+  const ok = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/tables", payload: { number: 5 } });
   assert.equal(ok.statusCode, 201);
-  const bad = await app.inject({ method: "POST", url: "/api/tables", payload: { number: -1 } });
+  const bad = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/tables", payload: { number: -1 } });
   assert.equal(bad.statusCode, 400);
   await app.close();
 });
 
 test("DELETE /api/tables/:id mapeia 409 com code", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "DELETE", url: "/api/tables/t1" });
+  const sess = await sessionFor({ userId: "r-orders.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "DELETE", url: "/api/tables/t1" });
   assert.equal(res.statusCode, 409);
   assert.equal(res.json().error.code, "table_has_open_order");
   await app.close();
@@ -68,7 +72,8 @@ test("DELETE /api/tables/:id mapeia 409 com code", async () => {
 
 test("GET /api/orders/:id devolve itens com preco fotografado", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "GET", url: "/api/orders/o1" });
+  const sess = await sessionFor({ userId: "r-orders.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "GET", url: "/api/orders/o1" });
   assert.equal(res.statusCode, 200);
   assert.equal(res.json().items[0].lineTotal, 24);
   await app.close();
@@ -76,7 +81,8 @@ test("GET /api/orders/:id devolve itens com preco fotografado", async () => {
 
 test("POST /api/orders/:id/close mapeia 409 cash_required", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "POST", url: "/api/orders/o1/close", payload: { paymentMethod: "Pix" } });
+  const sess = await sessionFor({ userId: "r-orders.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/orders/o1/close", payload: { paymentMethod: "Pix" } });
   assert.equal(res.statusCode, 409);
   assert.equal(res.json().error.code, "cash_required");
   await app.close();
@@ -84,7 +90,8 @@ test("POST /api/orders/:id/close mapeia 409 cash_required", async () => {
 
 test("POST /api/tables/:id/orders abre comanda", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "POST", url: "/api/tables/t1/orders" });
+  const sess = await sessionFor({ userId: "r-orders.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/tables/t1/orders" });
   assert.equal(res.statusCode, 201);
   assert.equal(res.json().status, "open");
   await app.close();

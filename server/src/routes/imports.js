@@ -1,3 +1,4 @@
+import { requireEmpresa } from '../auth/middleware.js';
 const bodySchema = {
   type: "object",
   required: ["formatVersion", "data"],
@@ -10,11 +11,11 @@ const bodySchema = {
 };
 
 export async function importsRoutes(app) {
-  app.post("/imports/legacy/preview", {
+  app.post("/imports/legacy/preview", { preHandler: [requireEmpresa],
     config: { bodyLimit: 8 * 1024 * 1024 },
     schema: { body: bodySchema }
   }, async (req) => app.services.importLegacy.preview(req.body));
-  app.post("/imports/legacy/confirm", {
+  app.post("/imports/legacy/confirm", { preHandler: [requireEmpresa],
     config: { bodyLimit: 8 * 1024 * 1024 },
     schema: { body: bodySchema }
   }, async (req) => app.services.importLegacy.confirm(req.body));

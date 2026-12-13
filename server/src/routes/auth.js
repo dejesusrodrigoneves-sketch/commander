@@ -60,9 +60,12 @@ export async function authRoutes(app) {
           [user.email]
         );
         profile = byEmail.rows[0] || null;
-        // Usamos o id interno da tabela usuarios (não alteramos, pois é FK de usuarios_empresas)
+        if (profile) {
+          console.warn('[auth/login] Perfil encontrado por email mas id difere do Auth: auth.id=%s, usuarios.id=%s', user.id, profile.id);
         }
+      }
       if (!profile) {
+        console.error('[auth/login] Perfil não encontrado: auth.user.id=%s, auth.user.email=%s', user.id, user.email);
         reply.code(401).send({ error: { code: 'profile_not_found', message: 'Perfil de usuário não encontrado' } });
         return;
       }

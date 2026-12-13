@@ -35,7 +35,13 @@ function makeMockClient() {
     on(evento, cb) { (this.handlers[evento] = this.handlers[evento] || []).push(cb); return this; },
     async connect() { this.conectado = true; return "OK"; },
     disconnect() { this.conectado = false; this.status = "end"; },
-    async set(chave, valor, opts) { kv.set(chave, valor); if (opts && opts.EX) ttls.set(chave, opts.EX); return "OK"; },
+    // aceita as duas formas: set(k, v, { EX }) e set(k, v, 'EX', ttl) (ioredis posicional)
+    async set(chave, valor, optsOuEx, ttlSegundos) {
+      kv.set(chave, valor);
+      const ex = optsOuEx && typeof optsOuEx === "object" ? optsOuEx.EX : (optsOuEx === "EX" ? ttlSegundos : undefined);
+      if (ex !== undefined) ttls.set(chave, ex);
+      return "OK";
+    },
     async get(chave) { return kv.has(chave) ? kv.get(chave) : null; },
     async hset(chave, campos) {
       const atual = hash.get(chave) || {};

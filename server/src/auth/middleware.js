@@ -47,28 +47,30 @@ export function requireRole(...roles) {
   };
 }
 
-export function requireMFA() {
-  return async (req, reply) => {
-    const user = await requireAuth(req, reply);
-    if (!user) return false;
-    if (!user.mfaVerified) {
-      reply.code(403).send({ error: { code: 'mfa_required', message: 'Autenticação de dois fatores necessária' } });
-      return false;
-    }
-    return true;
-  };
+// Handler DIRETO (mesmo estilo de requireAuth/requireEmpresa): as rotas o usam
+// como preHandler: [requireAuth, requireMFA], sem chamada de fábrica.
+// Antes era factory usada bare — enforcement de MFA era NO-OP (descoberta desta sessão).
+export async function requireMFA(req, reply) {
+  const user = await requireAuth(req, reply);
+  if (!user) return false;
+  if (!user.mfaVerified) {
+    reply.code(403).send({ error: { code: 'mfa_required', message: 'Autenticação de dois fatores necessária' } });
+    return false;
+  }
+  return true;
 }
 
-export function requireEmpresa() {
-  return async (req, reply) => {
-    const user = await requireAuth(req, reply);
-    if (!user) return false;
-    if (!user.empresaId && user.role !== 'admin') {
-      reply.code(403).send({ error: { code: 'empresa_nao_vinculada', message: 'Usuário não vinculado a nenhuma empresa' } });
-      return false;
-    }
-    return true;
-  };
+// Handler DIRETO (mesmo estilo de requireAuth): as rotas o usam como
+// preHandler: [requireEmpresa], sem chamada de fábrica. Admin GLOBAL
+// (role admin sem empresa vinculada) continua passando — decisão do usuário.
+export async function requireEmpresa(req, reply) {
+  const user = await requireAuth(req, reply);
+  if (!user) return false;
+  if (!user.empresaId && user.role !== 'admin') {
+    reply.code(403).send({ error: { code: 'empresa_nao_vinculada', message: 'Usuário não vinculado a nenhuma empresa' } });
+    return false;
+  }
+  return true;
 }
 
 export function isAdmin(user) {

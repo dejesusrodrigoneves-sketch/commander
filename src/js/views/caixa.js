@@ -46,7 +46,6 @@ export function createCaixaView({ api, state, refreshAll, showToast, printOrder 
   let history = [];
   let report = null;
   let currentDetailReport = null;
-  let importPayload = null;
 
   async function refresh() {
     state.cash = await api.cashCurrent();
@@ -139,32 +138,6 @@ export function createCaixaView({ api, state, refreshAll, showToast, printOrder 
     }
   });
 
-  qs("#import-file").addEventListener("change", async event => {
-    const file = event.target.files[0];
-    if (!file) return;
-    try {
-      importPayload = JSON.parse(await file.text());
-      const preview = await api.importPreview(importPayload);
-      qs("#import-panel").innerHTML = `<div class="cash-card"><p>Serão importados: <strong>${preview.categories} categorias, ${preview.products} produtos, ${preview.tables} mesas, ${preview.openOrders} comandas abertas e ${preview.closedSales} vendas.</strong></p><button class="btn btn-primary" id="confirm-import">Confirmar importação</button></div>`;
-    } catch (error) {
-      importPayload = null;
-      qs("#import-panel").innerHTML = "";
-      showToast("Arquivo inválido: " + error.message, true);
-    }
-  });
-
-  qs("#import-panel").addEventListener("click", async event => {
-    if (event.target.id !== "confirm-import" || !importPayload) return;
-    event.target.disabled = true;
-    try {
-      const result = await api.importConfirm(importPayload);
-      showToast(result.idempotent ? "Este arquivo já havia sido importado." : "Dados importados com sucesso.");
-      importPayload = null;
-      qs("#import-file").value = "";
-      qs("#import-panel").innerHTML = "";
-      await refreshAll();
-    } catch (error) { showToast(error.message, true); event.target.disabled = false; }
-  });
 
   return { refresh, render, closeReport };
 }

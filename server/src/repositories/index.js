@@ -72,30 +72,30 @@ export function createRepositories() {
         "insert into orders (table_id, table_number, customer_name, empresa_id, status, opened_at) values ($1, $2, $3, $4, 'open', now()) returning *",
         [tableId, tableNumber, customerName ?? null, empresaId ?? null],
       ),
-      close: (db, id, { paymentMethod, total, subtotal, surcharge, cashRegisterId }) => db.query(
+      close: (db, id, { paymentMethod, total, subtotal, surcharge, cashRegisterId, empresaId }) => db.query(
 
-        "update orders set status = 'closed', payment_method = $2, total = $3, subtotal = $4, surcharge = $5, cash_register_id = $6, closed_at = now(), updated_at = now() where id = $1 returning *",
-        [id, paymentMethod, total, subtotal, surcharge, cashRegisterId],
+        "update orders set status = 'closed', payment_method = $2, total = $3, subtotal = $4, surcharge = $5, cash_register_id = $6, closed_at = now(), updated_at = now() where id = $1 and ($7::uuid is null or empresa_id = $7) returning *",
+        [id, paymentMethod, total, subtotal, surcharge, cashRegisterId, empresaId ?? null],
       ),
-      cancel: (db, id) => db.query(
+      cancel: (db, id, empresaId) => db.query(
 
-        "update orders set status = 'cancelled', cancelled_at = now(), updated_at = now() where id = $1 returning *",
-        [id],
+        "update orders set status = 'cancelled', cancelled_at = now(), updated_at = now() where id = $1 and ($2::uuid is null or empresa_id = $2) returning *",
+        [id, empresaId ?? null],
       ),
       cashSalesSum: (db, registerId) => db.query(
 
         "select coalesce(sum(total), 0) as sum from orders where cash_register_id = $1 and status = 'closed' and payment_method = 'Dinheiro'",
         [registerId],
       ),
-      byRegister: (db, registerId) => db.query(
+      byRegister: (db, registerId, empresaId) => db.query(
 
-        "select * from orders where cash_register_id = $1 and status = 'closed' order by closed_at",
-        [registerId],
+        "select * from orders where cash_register_id = $1 and status = 'closed' and ($2::uuid is null or empresa_id = $2) order by closed_at",
+        [registerId, empresaId ?? null],
       ),
-      totalsByPayment: (db, registerId) => db.query(
+      totalsByPayment: (db, registerId, empresaId) => db.query(
 
-        "select payment_method, coalesce(sum(total), 0) as total, count(*)::int as count from orders where cash_register_id = $1 and status = 'closed' group by payment_method order by payment_method",
-        [registerId],
+        "select payment_method, coalesce(sum(total), 0) as total, count(*)::int as count from orders where cash_register_id = $1 and status = 'closed' and ($2::uuid is null or empresa_id = $2) group by payment_method order by payment_method",
+        [registerId, empresaId ?? null],
       ),
       items: {
         list: (db, orderId, empresaId) => {
@@ -125,12 +125,15 @@ export function createRepositories() {
           "insert into order_items (order_id, product_id, product_name, unit_price, quantity, line_total) values ($1::uuid, $2::uuid, $3, $4, $5, $6) returning *",
           [item.orderId, item.productId, item.productName, item.unitPrice, item.quantity, item.lineTotal],
         ),
-        updateQuantity: (db, id, quantity, lineTotalValue) => db.query(
+        updateQuantity: (db, id, quantity, lineTotalValue, empresaId) => db.query(
 
-          "update order_items set quantity = $2, line_total = $3 where id = $1::uuid returning *",
-          [id, quantity, lineTotalValue],
+        "update order_items oi set quantity = $2, line_total = $3 where oi.id = $1::uuid and ($4::uuid is null or exists (select 1 from orders o where o.id = oi.order_id and o.empresa_id = $4)) returning oi.*",
+        [id, quantity, lineTotalValue, empresaId ?? null],
         ),
-        remove: (db, id) => db.query("delete from order_items where id = $1::uuid", [id]),
+        remove: (db, id, empresaId) => db.query(
+        "delete from order_items oi where oi.id = $1::uuid and ($2::uuid is null or exists (select 1 from orders o where o.id = oi.order_id and o.empresa_id = $2))",
+        [id, empresaId ?? null],
+      ),
       },
     },
     categories: {
@@ -140,8 +143,8 @@ export function createRepositories() {
         if (empresaId) { params.push(empresaId); where = "where c.empresa_id = $" + params.length; }
         return db.query(
 
-          "select c.*, (select count(*) from products p where p.category_id = c.id" + (empresaId ? " and p.empresa_id = $" + (params.length + 1) : "") + ") as product_count from categories c " + where + " order by c.position, c.name",
-          empresaId ? [empresaId] : [],
+          "select c.*, (select count(*) from products p where p.category_id = c.id) as product_count from categories c " + where + " order by c.position, c.name",
+          params,
         );
       },
       getById: (db, id, empresaId) => {
@@ -162,10 +165,11 @@ export function createRepositories() {
         if (active !== undefined) { params.push(active); sets.push("active = $" + params.length); }
         if (position !== undefined) { params.push(position); sets.push("position = $" + params.length); }
         sets.push("updated_at = now()");
-        if (empresaId) { params.push(empresaId); sets.push("empresa_id = $" + params.length); }
+        let where = "where id = $1::uuid";
+        if (empresaId) { params.push(empresaId); where += " AND empresa_id = $" + params.length; }
         return db.query(
 
-          "update categories set " + sets.join(", ") + " where id = $" + params[0] + " returning *",
+          "update categories set " + sets.join(", ") + " " + where + " returning *",
           params,
         );
       },
@@ -206,10 +210,11 @@ export function createRepositories() {
         if (p.price !== undefined) { params.push(p.price); sets.push("price = $" + params.length); }
         if (p.active !== undefined) { params.push(p.active); sets.push("active = $" + params.length); }
         sets.push("updated_at = now()");
-        if (empresaId) { params.push(empresaId); sets.push("empresa_id = $" + params.length); }
+        let where = "where id = $1::uuid";
+        if (empresaId) { params.push(empresaId); where += " AND empresa_id = $" + params.length; }
         return db.query(
 
-          "update products set " + sets.join(", ") + " where id = $1::uuid returning *",
+          "update products set " + sets.join(", ") + " " + where + " returning *",
           params,
         );
       },
@@ -260,10 +265,10 @@ export function createRepositories() {
         "insert into cash_registers (status, opening_amount, empresa_id) values ('open', $1, $2) returning *",
         [openingAmount, empresaId ?? null],
       ),
-      close: (db, id, { expected, informed, difference, notes }) => db.query(
+      close: (db, id, { expected, informed, difference, notes, empresaId }) => db.query(
 
-        "update cash_registers set status = 'closed', closed_at = now(), expected_cash = $2, informed_cash = $3, difference = $4, notes = $5 where id = $1 returning *",
-        [id, expected, informed, difference, notes ?? null],
+        "update cash_registers set status = 'closed', closed_at = now(), expected_cash = $2, informed_cash = $3, difference = $4, notes = $5 where id = $1 and ($6::uuid is null or empresa_id = $6) returning *",
+        [id, expected, informed, difference, notes ?? null, empresaId ?? null],
       ),
       list: (db, { from, to } = {}, empresaId) => {
         const params = [];
@@ -275,15 +280,15 @@ export function createRepositories() {
         return db.query("select * from cash_registers " + where + " order by opened_at desc limit 200", params);
       },
       movements: {
-        create: (db, { registerId, type, amount, description }) => db.query(
+        create: (db, { registerId, type, amount, description }, empresaId) => db.query(
 
           "insert into cash_movements (cash_register_id, type, amount, description) values ($1, $2, $3, $4) returning *",
           [registerId, type, amount, description],
         ),
-        list: (db, registerId) => db.query(
+        list: (db, registerId, empresaId) => db.query(
 
-          "select * from cash_movements where cash_register_id = $1 order by created_at",
-          [registerId],
+          "select cm.* from cash_movements cm join cash_registers cr on cr.id = cm.cash_register_id where cm.cash_register_id = $1 and ($2::uuid is null or cr.empresa_id = $2) order by cm.created_at",
+          [registerId, empresaId ?? null],
         ),
       },
     },

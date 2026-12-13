@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS empresas (
 
 -- Usuários (vinculados ao Supabase Auth via id)
 CREATE TABLE IF NOT EXISTS usuarios (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  id UUID PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
   nome TEXT,
   role TEXT NOT NULL DEFAULT 'funcionario' CHECK (role IN ('admin', 'funcionario')),

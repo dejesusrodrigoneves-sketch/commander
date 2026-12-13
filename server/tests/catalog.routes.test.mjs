@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.js";
 import { createApp } from "../src/app.js";
+import { sessionFor, cookie } from "./helpers/sessions.mjs";
 
 const env = { DATABASE_URL: "postgres://u:p@localhost:5432/db", SUPABASE_URL: "https://xyz.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "k" };
 
@@ -35,7 +36,8 @@ async function makeApp() {
 
 test("GET /api/categories lista categorias", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "GET", url: "/api/categories" });
+  const sess = await sessionFor({ userId: "r-catalog.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "GET", url: "/api/categories" });
   assert.equal(res.statusCode, 200);
   assert.equal(res.json()[0].name, "Bebidas");
   await app.close();
@@ -43,9 +45,10 @@ test("GET /api/categories lista categorias", async () => {
 
 test("POST /api/categories cria e mapeia nome duplicado 409", async () => {
   const app = await makeApp();
-  const ok = await app.inject({ method: "POST", url: "/api/categories", payload: { name: "Doses" } });
+  const sess = await sessionFor({ userId: "r-catalog.routes" });
+  const ok = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/categories", payload: { name: "Doses" } });
   assert.equal(ok.statusCode, 201);
-  const dup = await app.inject({ method: "POST", url: "/api/categories", payload: { name: "Bebidas" } });
+  const dup = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/categories", payload: { name: "Bebidas" } });
   assert.equal(dup.statusCode, 409);
   assert.equal(dup.json().error.code, "category_name_taken");
   await app.close();
@@ -53,7 +56,8 @@ test("POST /api/categories cria e mapeia nome duplicado 409", async () => {
 
 test("DELETE /api/categories/:id com produtos devolve 409 category_in_use", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "DELETE", url: "/api/categories/c1" });
+  const sess = await sessionFor({ userId: "r-catalog.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "DELETE", url: "/api/categories/c1" });
   assert.equal(res.statusCode, 409);
   assert.equal(res.json().error.code, "category_in_use");
   await app.close();
@@ -61,16 +65,18 @@ test("DELETE /api/categories/:id com produtos devolve 409 category_in_use", asyn
 
 test("POST /api/products valida preco positivo", async () => {
   const app = await makeApp();
-  const ok = await app.inject({ method: "POST", url: "/api/products", payload: { categoryId: "c1", name: "Suco", price: 10 } });
+  const sess = await sessionFor({ userId: "r-catalog.routes" });
+  const ok = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/products", payload: { categoryId: "c1", name: "Suco", price: 10 } });
   assert.equal(ok.statusCode, 201);
-  const bad = await app.inject({ method: "POST", url: "/api/products", payload: { categoryId: "c1", name: "Suco", price: -5 } });
+  const bad = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/products", payload: { categoryId: "c1", name: "Suco", price: -5 } });
   assert.equal(bad.statusCode, 400);
   await app.close();
 });
 
 test("DELETE /api/products/:id remove produto preservando historico", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "DELETE", url: "/api/products/p1" });
+  const sess = await sessionFor({ userId: "r-catalog.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "DELETE", url: "/api/products/p1" });
   assert.equal(res.statusCode, 200);
   assert.equal(res.json().ok, true);
   await app.close();
@@ -78,7 +84,8 @@ test("DELETE /api/products/:id remove produto preservando historico", async () =
 
 test("POST /api/products/:id/image sem arquivo devolve 400", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "POST", url: "/api/products/p1/image" });
+  const sess = await sessionFor({ userId: "r-catalog.routes" });
+  const res = await app.inject({ headers: { cookie: "session=" + sess }, method: "POST", url: "/api/products/p1/image" });
   assert.equal(res.statusCode, 400);
   assert.equal(res.json().error.code, "image_required");
   await app.close();

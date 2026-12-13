@@ -60,20 +60,25 @@ export async function companiesRoutes(app) {
       const adminClient = createClient(app.config.supabaseUrl, app.config.supabaseServiceRoleKey, {
         auth: { persistSession: false, autoRefreshToken: false }
       });
-      // Detecta se o email já existia (Supabase retorna identities: [] sem erro)
+      // Detecta se o email já existia no Auth (Supabase retorna identities: [] sem erro)
       const jaExistia = Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0;
+      if (jaExistia) {
+        // Email já possui conta: NÃO sincronizar senha (impede tomada de conta).
+        // O usuário deve entrar normalmente ou recuperar a senha.
+        return reply.code(409).send({
+          error: { code: 'email_ja_cadastrado', message: 'Este email já possui uma conta. Faça login ou recupere sua senha.' }
+        });
+      }
       const { error: confirmError } = await adminClient.auth.admin.updateUserById(userId, {
-        email_confirm: true,
-        password, // sincroniza a senha informada no cadastro
+        email_confirm: true
       });
       if (confirmError) {
         return reply.code(400).send({
-          error: { code: 'signup_conflict', message: 'Este email já está cadastrado com outra senha. Use "Entrar" ou recupere sua senha.' }
+          error: { code: 'signup_conflict', message: 'Não foi possível confirmar o email cadastrado. Tente novamente.' }
         });
       }
-      if (jaExistia) {
-      }
     } catch (adminErr) {
+      console.error('[companies] Falha ao confirmar email via admin:', adminErr.message);
     }
 
 
@@ -96,7 +101,6 @@ export async function companiesRoutes(app) {
         `INSERT INTO usuarios (id, email, nome, role, empresa_id, mfa_enabled)
            VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (email) DO UPDATE SET
-             id = EXCLUDED.id,
              nome = EXCLUDED.nome,
              role = EXCLUDED.role,
              empresa_id = EXCLUDED.empresa_id,
@@ -141,8 +145,10 @@ export async function companiesRoutes(app) {
   // GET /api/companies — lista empresas vinculadas ao usuário autenticado.
   app.get('/companies', { preHandler: [requireAuth] }, async (req, reply) => {
     const userId = req.user.userId;
+    const empresaId = req.user.empresaId;
     const pool = app.pool;
 
+    // Se o usuário tem empresaId na sessão, usa ele; senão busca via usuarios_empresas
     const res = await pool.query(
       `SELECT e.id, e.nome, e.ativo, e.created_at
          FROM empresas e
