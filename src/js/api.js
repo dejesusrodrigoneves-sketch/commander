@@ -3,7 +3,7 @@ export function createApiClient(baseUrl, fetchImpl) {
 
   async function request(path, opts) {
     opts = opts || {};
-    const init = { method: opts.method || "GET", headers: {} };
+    const init = { method: opts.method || "GET", headers: {}, credentials: "include" }; // envia o cookie de sessão cross-site (workers.dev → railway.app)
     if (opts.formData) {
       init.body = opts.formData;
     } else if (opts.body !== undefined) {
