@@ -331,7 +331,7 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
     try {
       const closed = await api.closeOrder(state.order.id, paymentMethod);
       close();
-      showToast(`Conta fechada: ${formatBRL(closed.total)}`);
+      showToast(`Conta fechada: ${formatBRL(closed.total)}` + (closed.mesaRemovida ? " e mesa liberada" : ""));
       await refreshAll();
     } catch (error) { showToast(error.message, true); }
   });

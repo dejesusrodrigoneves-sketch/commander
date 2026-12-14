@@ -12,3 +12,4 @@ exit
 supabase/
 undefined/
 .merge-tmp/
+server/tests/

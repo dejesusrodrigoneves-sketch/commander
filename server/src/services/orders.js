@@ -181,7 +181,15 @@ function createOrdersService_internal({ pool, repos }) {
       const closed = (await repos.orders.close(client, orderId, {
         paymentMethod, total, subtotal, surcharge, cashRegisterId: register.id, empresaId
       })).rows[0];
-      return { ...serializeOrder(closed, items, { subtotal, surcharge }), surcharge, subtotal };
+      // Auto-remoção da mesa (feature): a comanda acabou de fechar — não há comanda aberta.
+      // Mesma transação: ou fecha+remove, ou nada (atomicidade). Comanda órfã (table_id
+      // NULL) pula a remoção; mesa já removida afeta 0 linhas (idempotente).
+      let mesaRemovida = false;
+      if (closed.table_id) {
+        await repos.tables.remove(client, closed.table_id, empresaId);
+        mesaRemovida = true;
+      }
+      return { ...serializeOrder(closed, items, { subtotal, surcharge }), surcharge, subtotal, mesaRemovida };
     })
   };
 }

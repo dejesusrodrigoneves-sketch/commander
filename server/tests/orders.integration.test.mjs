@@ -30,17 +30,29 @@ test("integracao: invariantes de comanda (requer TEST_DATABASE_URL)", async (t) 
       assert.equal(closed.status, "closed");
       assert.equal(closed.total, 12);
       assert.equal(closed.cashRegisterId, reg);
+      // auto-remoção: a mesa sai do sistema no fechamento (feature)
+      assert.equal(closed.mesaRemovida, true);
+      const mesaRows = (await client.query("select count(*)::int as n from dining_tables where id = $1", [table.id])).rows[0].n;
+      assert.equal(mesaRows, 0);
+      // histórico preservado: comanda fechada mantém numero/cliente sem a mesa
+      const hist = (await client.query("select table_number, customer_name, table_id, status from orders where id = $1", [order.id])).rows[0];
+      assert.equal(hist.table_number, 901);
+      assert.equal(hist.table_id, null);
+      assert.equal(hist.status, "closed");
       // editar produto nao altera venda fechada
       await client.query("update products set price = 99 where id = $1", [prod]);
       const again = await orders.get(closed.id);
       assert.equal(again.items[0].unitPrice, 12);
-      // mesa liberada: pode abrir nova comanda
-      const order2 = await orders.open(table.id);
+      assert.equal(again.tableNumber, 901);
+      // número reutilizável: nova mesa com o MESMO número após o fechamento
+      const table2 = await tables.create({ number: 901 });
+      const order2 = await orders.open(table2.id);
       assert.equal(order2.status, "open");
-      // remover mesa com comanda aberta falha
-      await assert.rejects(() => tables.remove({ id: table.id }), /table_has_open_order/);
+      // cancelar comanda NÃO remove a mesa (D1); remoção manual segue funcionando
       await orders.cancel(order2.id);
-      await tables.remove({ id: table.id });
+      const mesa2Rows = (await client.query("select count(*)::int as n from dining_tables where id = $1", [table2.id])).rows[0].n;
+      assert.equal(mesa2Rows, 1);
+      await tables.remove({ id: table2.id });
       await client.query("rollback");
     } finally {
       client.release();
