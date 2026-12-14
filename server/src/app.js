@@ -13,6 +13,7 @@ import { importsRoutes } from "./routes/imports.js";
 import { statsRoutes } from "./routes/stats.js";
 import { authRoutes } from "./routes/auth.js";
 import { companiesRoutes } from "./routes/companies.js";
+import { superadminRoutes } from "./routes/superadmin.js";
 import { createAuthClients } from "./auth/clients.js";
 import { resetRedisClient } from "./auth/store.js";
 
@@ -22,6 +23,7 @@ export async function createApp(deps = {}) {
   app.decorate("pool", deps.pool);
   app.decorate("storage", deps.storage);
   app.decorate("services", deps.services);
+  app.decorate("repos", deps.repos ?? null);
   app.decorate("migrations", deps.migrations ?? null);
 
   // Autenticacao resolvida em tempo de execucao e NUNCA no escopo do modulo:
@@ -120,6 +122,7 @@ export async function createApp(deps = {}) {
   await app.register(importsRoutes, { prefix: "/api" });
   await app.register(statsRoutes, { prefix: "/api" });
   await app.register(companiesRoutes, { prefix: "/api" });
+  await app.register(superadminRoutes, { prefix: "/api" });
   // O prefixo inclui /auth: o frontend (src/js/auth.js) chama /api/auth/login,
   // /api/auth/me etc. Registrar em /api expunha as rotas como /api/login (404 no login).
   await app.register(authRoutes, { prefix: "/api/auth" });

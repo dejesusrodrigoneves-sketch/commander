@@ -96,6 +96,7 @@ export async function saveSession(sessionId, data, ttlSeconds) {
   await redis.hset('sess:meta:' + hashSessionId(sessionId), {
     userId: data.userId,
     email: data.email,
+    nome: data.nome ?? '',
     empresaId: data.empresaId ?? '',
     role: data.role,
     mfaVerified: String(data.mfaVerified),
@@ -122,6 +123,7 @@ export async function getSession(sessionId) {
   return {
     userId: meta.userId,
     email: meta.email,
+    nome: meta.nome || null,
     empresaId: meta.empresaId || null,
     role: meta.role,
     supabaseAccessToken: tokens.access_token,
@@ -146,4 +148,26 @@ export async function touchSession(sessionId, ttlSeconds) {
   if (exists === 0) return;
   await redis.expire('sess:' + hash, ttlSeconds);
   await redis.expire('sess:meta:' + hash, ttlSeconds);
+}
+
+// Revoga todas as sessões de um usuário (varredura sess:meta:* — volume pequeno).
+// Retorna o número de sessões revogadas. Erros propagam (caller audita).
+export async function revokeSessionsForUser(userId) {
+  const redis = requireRedis();
+  let cursor = '0';
+  let revogadas = 0;
+  do {
+    const res = await redis.scan(cursor, 'MATCH', 'sess:meta:*', 'COUNT', 100);
+    cursor = String(res[0]);
+    const keys = res[1] || [];
+    for (const metaKey of keys) {
+      const meta = await redis.hgetall(metaKey);
+      if (meta && meta.userId === userId) {
+        const sessKey = metaKey.replace('sess:meta:', 'sess:');
+        await redis.del(metaKey, sessKey);
+        revogadas++;
+      }
+    }
+  } while (cursor !== '0');
+  return revogadas;
 }

@@ -79,6 +79,7 @@ export function decryptTokens(ciphertextB64) {
 export function makeSessionData(
   userId,
   email,
+  nome,
   empresaId,
   role,
   access_token,
@@ -90,6 +91,7 @@ export function makeSessionData(
   return {
     userId,
     email,
+    nome,
     empresaId,
     role,
     supabaseAccessToken: access_token,

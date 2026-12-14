@@ -15,3 +15,18 @@ export function applyViewVisibility(doc, view) {
     if (nav) nav.classList.toggle("active", isActive);
   }
 }
+
+export const SUPERADMIN_ABAS = ["pendentes", "empresas", "logs"];
+
+// Mesmo princípio do applyViewVisibility: o CSS do tema usa .screen{display:none} /
+// .screen.active{display:block} — então hidden e .active são alternados JUNTOS.
+// Usada pelo painel do superadmin (3 abas no menu do topo, uma seção por aba).
+export function applySuperadminVisibility(doc, aba) {
+  for (const nome of SUPERADMIN_ABAS) {
+    const view = doc.querySelector("#view-superadmin-" + nome);
+    const btn = doc.querySelector("#nav-superadmin-" + nome);
+    const isActive = nome === aba;
+    if (view) { view.hidden = !isActive; view.classList.toggle("active", isActive); }
+    if (btn) { btn.hidden = false; btn.classList.toggle("active", isActive); }
+  }
+}

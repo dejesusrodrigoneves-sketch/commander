@@ -65,7 +65,7 @@ async function makeApp() {
 async function sessionFor({ userId, role, mfaVerified }) {
   createRedisClient("redis://localhost:6379", { client: makeMockClient() });
   const sessionId = "sess-mfa-" + userId + "-" + String(mfaVerified);
-  await saveSession(sessionId, makeSessionData(userId, userId + "@x.com", null, role, "at", "rt", 3600, mfaVerified), 3600);
+  await saveSession(sessionId, makeSessionData(userId, userId + "@x.com", "Nome " + userId, null, role, "at", "rt", 3600, mfaVerified), 3600);
   return sessionId;
 }
 

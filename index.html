@@ -21,8 +21,12 @@
       <button id="nav-mesas" class="active" data-screen="mesas"><span class="nav-dot"></span>Mesas</button>
       <button id="nav-produtos" data-screen="produtos">Produtos</button>
       <button id="nav-caixa" data-screen="caixa">Caixa</button>
-      <button id="btn-logout" class="btn btn-outline" style="margin-left: auto;">Sair</button>
+      <button id="nav-superadmin-pendentes" data-screen="pendentes" hidden>Contas pendentes</button>
+      <button id="nav-superadmin-empresas" data-screen="empresas" hidden>Empresas cadastradas</button>
+      <button id="nav-superadmin-logs" data-screen="logs" hidden>Logs</button>
+      <button id="btn-logout" class="btn btn-outline">Sair</button>
     </nav>
+    <span id="usuario-logado" class="usuario-logado" hidden></span>
     <div class="register-status" id="register-status" hidden>
       <span></span>
       <div><small>CAIXA ABERTO</small><strong id="register-time">—</strong></div>
@@ -119,6 +123,51 @@
       </section>
     </section>
   
+    <section id="view-superadmin-pendentes" class="screen" hidden>
+      <div class="page-intro compact">
+        <div>
+          <p class="eyebrow">ADMINISTRAÇÃO</p>
+          <h1>CONTAS PENDENTES.</h1>
+          <p class="sub">Aprove ou rejeite os cadastros feitos pelo site</p>
+        </div>
+      </div>
+      <section class="panel-sup">
+        <div id="sup-pend-list"></div>
+        <div class="empty" id="sup-pend-empty" hidden>Nenhuma conta pendente 🎉</div>
+      </section>
+    </section>
+
+    <section id="view-superadmin-empresas" class="screen" hidden>
+      <div class="page-intro compact">
+        <div>
+          <p class="eyebrow">ADMINISTRAÇÃO</p>
+          <h1>EMPRESAS CADASTRADAS.</h1>
+          <p class="sub">Visão global das empresas do sistema (<span id="sup-emp-count">0</span> no total)</p>
+        </div>
+      </div>
+      <section class="panel-sup">
+        <div id="sup-emp-list"></div>
+      </section>
+    </section>
+
+    <section id="view-superadmin-logs" class="screen" hidden>
+      <div class="page-intro compact">
+        <div>
+          <p class="eyebrow">ADMINISTRAÇÃO</p>
+          <h1>LOGS.</h1>
+          <p class="sub">Ações privilegiadas com resultado, IP e sistema</p>
+        </div>
+      </div>
+      <section class="panel-sup">
+        <div class="table-scroll">
+        <table class="audit-table">
+          <thead><tr><th>QUANDO</th><th>ATOR</th><th>AÇÃO</th><th>ALVO</th><th>RESULTADO</th><th>IP</th><th>SISTEMA</th></tr></thead>
+          <tbody id="sup-audit-body"></tbody>
+        </table>
+        </div>
+      </section>
+    </section>
+
     <section id="view-login" class="screen active">
       <div class="page-intro compact">
         <div>
@@ -289,6 +338,31 @@
 
   <div id="report-overlay" class="overlay" hidden>
     <div class="modal report-modal" id="report-content"></div>
+  </div>
+
+  <div id="sup-senha-overlay" class="overlay" hidden>
+    <form class="modal" id="sup-senha-form">
+      <div class="modal-header">
+        <h2>Redefinir senha — <span id="sup-senha-emp">—</span></h2>
+        <button type="button" class="close" id="sup-senha-close">×</button>
+      </div>
+      <p class="sup-note">Ação privilegiada: registrada na auditoria (IP, dispositivo e sistema). O usuário alvo será deslogado.</p>
+      <div class="field">
+        <label for="sup-senha-alvo">USUÁRIO ALVO</label>
+        <select id="sup-senha-alvo"></select>
+      </div>
+      <div class="field">
+        <label for="sup-senha-input">NOVA SENHA (mín. 6)</label>
+        <div class="senha-row">
+          <input id="sup-senha-input" type="text" required minlength="6">
+          <button type="button" class="btn btn-outline" id="sup-senha-gerar">Gerar sugestão</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="sup-senha-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="sup-senha-ok">Redefinir</button>
+      </div>
+    </form>
   </div>
 
   <div id="toast" hidden></div>

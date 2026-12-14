@@ -108,7 +108,7 @@ test("saveSession/getSession: ida e volta com tokens cifrados no Redis", async (
   createRedisClient("rediss://default:senha@exemplo.upstash.io:6379", { client: mock });
   assert.equal(isRedisReady(), true);
   const sessionId = "a".repeat(64);
-  const dados = makeSessionData("u1", "a@b.c", "emp1", "admin", "tok-access", "tok-refresh", 60, true);
+  const dados = makeSessionData("u1", "a@b.c", "Nome Teste", "emp1", "admin", "tok-access", "tok-refresh", 60, true);
   await saveSession(sessionId, dados, 60);
   const chave = "sess:" + hashSessionId(sessionId);
   const cru = await mock.get(chave);
@@ -130,7 +130,7 @@ test("getSession: sessao expirada e descartada", async () => {
   const mock = makeMockClient();
   createRedisClient("rediss://default:senha@exemplo.upstash.io:6379", { client: mock });
   const sessionId = "b".repeat(64);
-  await saveSession(sessionId, makeSessionData("u2", "x@y.z", null, "funcionario", "at", "rt", 60), 60);
+  await saveSession(sessionId, makeSessionData("u2", "x@y.z", "Nome U2", null, "funcionario", "at", "rt", 60), 60);
   const chaveMeta = "sess:meta:" + hashSessionId(sessionId);
   await mock.hset(chaveMeta, { expiresAt: String(Date.now() - 1000) });
   assert.equal(await getSession(sessionId), null);
@@ -146,7 +146,7 @@ test("deleteSession apaga sessao e metadados", async () => {
   const mock = makeMockClient();
   createRedisClient("rediss://default:senha@exemplo.upstash.io:6379", { client: mock });
   const sessionId = "d".repeat(64);
-  await saveSession(sessionId, makeSessionData("u3", "d@e.f", null, "admin", "at", "rt", 60), 60);
+  await saveSession(sessionId, makeSessionData("u3", "d@e.f", "Nome U3", null, "admin", "at", "rt", 60), 60);
   await deleteSession(sessionId);
   assert.equal(await mock.get("sess:" + hashSessionId(sessionId)), null);
   assert.deepEqual(await mock.hgetall("sess:meta:" + hashSessionId(sessionId)), {});
@@ -158,7 +158,7 @@ test("touchSession renova TTL apenas de sessao existente", async () => {
   const sessionId = "e".repeat(64);
   await touchSession(sessionId, 120);
   assert.equal(mock.ttlDe("sess:" + hashSessionId(sessionId)), undefined, "sessao inexistente: nada a renovar");
-  await saveSession(sessionId, makeSessionData("u4", "f@g.h", null, "admin", "at", "rt", 60), 60);
+  await saveSession(sessionId, makeSessionData("u4", "f@g.h", "Nome U4", null, "admin", "at", "rt", 60), 60);
   await touchSession(sessionId, 120);
   assert.equal(mock.ttlDe("sess:" + hashSessionId(sessionId)), 120);
   assert.equal(mock.ttlDe("sess:meta:" + hashSessionId(sessionId)), 120);

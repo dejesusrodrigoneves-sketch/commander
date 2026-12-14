@@ -106,9 +106,10 @@ test("decryptTokens com outra chave falha (a chave e realmente usada)", () => {
 });
 
 test("makeSessionData e isSessionExpired", () => {
-  const dados = makeSessionData("u1", "a@b.c", "emp1", "admin", "at", "rt", 60);
+  const dados = makeSessionData("u1", "a@b.c", "Nome Teste", "emp1", "admin", "at", "rt", 60);
   assert.equal(dados.userId, "u1");
   assert.equal(dados.email, "a@b.c");
+  assert.equal(dados.nome, "Nome Teste");
   assert.equal(dados.empresaId, "emp1");
   assert.equal(dados.role, "admin");
   assert.equal(dados.supabaseAccessToken, "at");

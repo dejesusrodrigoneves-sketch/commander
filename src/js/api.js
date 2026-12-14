@@ -23,6 +23,12 @@ export function createApiClient(baseUrl, fetchImpl) {
   }
 
   return {
+    listPendentes: () => request("/api/superadmin/pendentes"),
+    aprovarConta: (id) => request("/api/superadmin/pendentes/" + id + "/aprovar", { method: "POST" }),
+    rejeitarConta: (id) => request("/api/superadmin/pendentes/" + id + "/rejeitar", { method: "POST" }),
+    listEmpresasGlobal: () => request("/api/superadmin/empresas"),
+    resetSenha: (id, novaSenha) => request("/api/superadmin/usuarios/" + id + "/senha", { method: "POST", body: { novaSenha } }),
+    listAuditoria: () => request("/api/superadmin/auditoria"),
     health: () => request("/api/health"),
     listTables: () => request("/api/tables"),
     createTable: (body) => request("/api/tables", { method: "POST", body }),

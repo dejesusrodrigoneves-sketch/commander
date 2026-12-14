@@ -10,26 +10,37 @@ import { qs } from "./utils/dom.js";
 import { loadInitialData } from "./bootstrap.js";
 import { auth, me, logout } from "./auth.js";
 import { withLoading } from "./utils/loading.js";
-import { applyViewVisibility } from "./navigation.js";
+import { applyViewVisibility, applySuperadminVisibility, SUPERADMIN_ABAS } from "./navigation.js";
+import { createSuperadminView } from "./views/superadmin.js";
 
 const api = createApiClient(API_BASE_URL);
 let currentView = "mesas";
 let currentUser = null;
 
+function atualizarUsuarioLogado() {
+  const el = qs("#usuario-logado");
+  if (!el) return;
+  if (currentUser && currentUser.nome) { el.textContent = "Olá, " + currentUser.nome; el.hidden = false; }
+  else { el.hidden = true; }
+}
+
 async function initAuth() {
   try {
     const data = await me();
     currentUser = data.user;
+    atualizarUsuarioLogado();
     return true;
   } catch (e) {
     console.log("[main] initAuth falhou (usuário não autenticado):", e.message);
     currentUser = null;
+  atualizarUsuarioLogado();
     showLoginView();
     return false;
   }
 }
 
 function showLoginView() {
+  const ul = qs("#usuario-logado"); if (ul) ul.hidden = true;
   // Nada autenticado visível: remove active das views protegidas (defesa contra flash)
   document.querySelector("#view-mesas").hidden = true;
   document.querySelector("#view-produtos").hidden = true;
@@ -56,6 +67,7 @@ function requireAuth() {
 }
 
 function showAuthenticatedView() {
+  atualizarUsuarioLogado();
   document.querySelector("#view-login").hidden = true;
   document.querySelector("#view-register-company").hidden = true;
   document.querySelector("nav.main-nav").hidden = false;
@@ -63,6 +75,27 @@ function showAuthenticatedView() {
     currentView = "mesas";
   }
   applyViewVisibility(document, currentView);
+}
+
+let superadminAbaAtiva = "pendentes";
+let superadminCarregado = false;
+
+function showSuperadminScreen(aba) {
+  superadminAbaAtiva = aba || "pendentes";
+  atualizarUsuarioLogado();
+  document.querySelector("#view-login").hidden = true;
+  document.querySelector("#view-register-company").hidden = true;
+  document.querySelector("#view-mesas").hidden = true;
+  document.querySelector("#view-produtos").hidden = true;
+  document.querySelector("#view-caixa").hidden = true;
+  document.querySelector("nav.main-nav").hidden = false;
+  document.querySelector("#nav-mesas").hidden = true;
+  document.querySelector("#nav-produtos").hidden = true;
+  document.querySelector("#nav-caixa").hidden = true;
+  document.querySelector("#btn-go-cash").hidden = true;
+  applySuperadminVisibility(document, superadminAbaAtiva);
+  // Carrega os dados na primeira exibição; após ações, o refresh() da view revalida
+  if (!superadminCarregado) { superadminView.refresh(); superadminCarregado = true; }
 }
 
 let toastTimer;
@@ -80,6 +113,7 @@ const print = order => printOrder(order, { barName: BAR_NAME });
 const mesas = createMesasView({ api, state, refreshAll, showToast, printOrder: print });
 const produtos = createProdutosView({ api, state, refreshAll, showToast });
 const caixa = createCaixaView({ api, state, refreshAll, showToast, printOrder: print });
+const superadminView = createSuperadminView({ api, showToast });
 
 async function refreshAll({ preserveOrder = false } = {}) {
   const { data, failed } = await loadInitialData(api);
@@ -131,7 +165,9 @@ qs("#login-form").addEventListener("submit", async event => {
   try {
     await withLoading("login", async () => {
       await auth.login(email, password);
-      currentUser = await me();
+      currentUser = (await me()).user ?? null;
+      atualizarUsuarioLogado();
+      if (currentUser.role === "superadmin") { showSuperadminScreen(); return; }
       showAuthenticatedView();
       await refreshAll();
     });
@@ -177,9 +213,13 @@ qs("#register-company-form").addEventListener("submit", async event => {
 for (const view of ["mesas", "produtos", "caixa"]) {
   qs("#nav-" + view).addEventListener("click", () => showView(view));
 }
+for (const aba of SUPERADMIN_ABAS) {
+  qs("#nav-superadmin-" + aba).addEventListener("click", () => showSuperadminScreen(aba));
+}
 
 initAuth().then(ok => {
   if (ok) {
+    if (currentUser && currentUser.role === "superadmin") { showSuperadminScreen(); return; }
     showAuthenticatedView();
     refreshAll().catch(error => {
       showToast("Não foi possível conectar à API. Verifique se o backend está em execução. " + error.message, true);

@@ -37,10 +37,10 @@ export function setupStore() {
   createRedisClient("redis://localhost:6379", { client: makeMockClient() });
 }
 
-export async function sessionFor({ userId = "r-admin", empresaId = TEST_EMPRESA_ID, role = "admin", mfaVerified = true } = {}) {
+export async function sessionFor({ userId = "r-admin", email = null, nome = null, empresaId = TEST_EMPRESA_ID, role = "admin", mfaVerified = true } = {}) {
   setupStore();
   const sessionId = "sess-" + userId;
-  await saveSession(sessionId, makeSessionData(userId, userId + "@test.com", empresaId, role, "at", "rt", 3600, mfaVerified), 3600);
+  await saveSession(sessionId, makeSessionData(userId, email || userId + "@test.com", nome || ("Nome " + userId), empresaId, role, "at", "rt", 3600, mfaVerified), 3600);
   return sessionId;
 }
 

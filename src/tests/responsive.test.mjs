@@ -21,3 +21,40 @@ test("controles novos e estados de toque/erro têm estilo", () => {
     assert.ok(css.includes(selector), selector);
   }
 });
+
+test("painel superadmin tem regras responsivas nos breakpoints do tema", () => {
+  // E1 da spec 2026-12-14-responsividade: as classes do superadmin não tinham
+  // NENHUMA regra em @media — em 480px a tabela de Logs cortava colunas.
+  for (const sel of [".panel-sup", ".sup-row", ".audit-table", ".usuario-logado"]) {
+    assert.ok(css.includes(sel), "classe ausente no CSS: " + sel);
+  }
+  // 760: sup-row empilha (coluna) e botões com área de toque
+  assert.ok(css.includes(".sup-row { flex-direction: column"), "sup-row sem coluna em mobile");
+  assert.ok(css.includes(".sup-row .btn { min-height: 44px; }"), "botões sup-row sem min-height 44px");
+  // 760: usuario-logado alinhado à direita
+  assert.ok(css.includes(".usuario-logado { justify-self: end; }"), "usuario-logado sem alinhamento no 760");
+  // 480: padding menor nos painéis
+  assert.ok(css.includes(".panel-sup h3, .sup-row { padding: 10px 12px; }"), "padding 480 ausente");
+});
+
+test("usuario-logado é badge pill (verde, borda pontilhada preta, texto branco)", () => {
+  // Pedido do usuário: espelhar o símbolo "C" (verde/borda preta/texto branco)
+  const rules = theme.match(/\.usuario-logado\s*{[^}]*}/g) || [];
+  const body = rules.find(r => r.includes("background")) || rules[0] || "";
+  assert.match(body, /background:\s*var\(--forest\)/, "fundo verde ausente");
+  assert.match(body, /border:\s*2px dashed #000/, "borda pontilhada preta ausente");
+  assert.match(body, /color:\s*var\(--paper\)/, "texto branco ausente");
+  assert.match(body, /border-radius:\s*var\(--radius-pill\)/, "formato pill ausente");
+});
+
+test("tabela de logs tem wrapper de scroll horizontal (sem cortar colunas)", () => {
+  const html = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  assert.ok(html.includes('class="table-scroll"'), "wrapper .table-scroll ausente no index.html");
+  assert.ok(css.includes(".panel-sup .table-scroll { overflow-x: auto; }"), "scroll do wrapper ausente no CSS");
+});
+
+test("CSS morto .superadmin-grid foi removido (wrapper não existe mais no HTML)", () => {
+  const html = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  assert.ok(!html.includes("superadmin-grid"), "index.html ainda referencia o wrapper removido");
+  assert.ok(!css.includes(".superadmin-grid"), "CSS morto .superadmin-grid ainda presente");
+});

@@ -125,7 +125,7 @@ async function sessionFor({ userId, email, empresaId, role }) {
   // então garante o client do store antes de salvar sessão (idempotente).
   createRedisClient("redis://localhost:6379", { client: makeMockClient() });
   const sessionId = "sess-" + userId;
-  await saveSession(sessionId, makeSessionData(userId, email, empresaId, role, "at", "rt", 3600, true), 3600);
+  await saveSession(sessionId, makeSessionData(userId, email, "Nome " + userId, empresaId, role, "at", "rt", 3600, true), 3600);
   return sessionId;
 }
 

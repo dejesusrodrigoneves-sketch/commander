@@ -40,6 +40,12 @@ export async function authRoutes(app) {
           reply.code(401).send({ error: { code: 'email_not_confirmed', message: 'Email não confirmado. Verifique sua caixa de entrada ou solicite novo link de confirmação.' } });
           return;
         }
+        // Decisão P1 (usuário): diferenciar conta inexistente de senha inválida
+        const { rows: existingProfile } = await app.pool.query('SELECT id FROM usuarios WHERE email = $1', [email]);
+        if (existingProfile.length === 0) {
+          reply.code(401).send({ error: { code: 'conta_nao_cadastrada', message: 'Conta não cadastrada' } });
+          return;
+        }
         reply.code(401).send({ error: { code: 'invalid_credentials', message: 'Email ou senha inválidos' } });
         return;
       }
@@ -49,14 +55,14 @@ export async function authRoutes(app) {
       // o que causava 401 profile_not_found mesmo com o registro existente.
       let profile = null;
       const byId = await app.pool.query(
-        'SELECT id, email, nome, role, empresa_id, mfa_enabled FROM usuarios WHERE id = $1',
+        'SELECT id, email, nome, role, empresa_id, mfa_enabled, status FROM usuarios WHERE id = $1',
         [user.id]
       );
       profile = byId.rows[0] || null;
       if (!profile) {
         // Fallback: buscar por email (identidade pode ter mudado no Auth apos recriacao)
         const byEmail = await app.pool.query(
-          'SELECT id, email, nome, role, empresa_id, mfa_enabled FROM usuarios WHERE email = $1',
+          'SELECT id, email, nome, role, empresa_id, mfa_enabled, status FROM usuarios WHERE email = $1',
           [user.email]
         );
         profile = byEmail.rows[0] || null;
@@ -66,13 +72,24 @@ export async function authRoutes(app) {
       }
       if (!profile) {
         console.error('[auth/login] Perfil não encontrado: auth.user.id=%s, auth.user.email=%s', user.id, user.email);
-        reply.code(401).send({ error: { code: 'profile_not_found', message: 'Perfil de usuário não encontrado' } });
+        reply.code(401).send({ error: { code: 'conta_nao_cadastrada', message: 'Conta não cadastrada' } });
+        return;
+      }
+      // Adendo B: pendência é comunicada APENAS com credenciais válidas (adendo A:
+      // rejeitado é indistinguível de conta inexistente).
+      if (profile.status === 'pendente') {
+        reply.code(403).send({ error: { code: 'conta_pendente', message: 'Sua conta está pendente de aprovação. Aguarde ou entre em contato com o administrador do site.' } });
+        return;
+      }
+      if (profile.status === 'rejeitado') {
+        reply.code(401).send({ error: { code: 'conta_nao_cadastrada', message: 'Conta não cadastrada' } });
         return;
       }
       const sessionId = createSessionId();
       const sessData = {
         userId: profile.id,
         email: profile.email,
+        nome: profile.nome || profile.email.split('@')[0],
         empresaId: profile.empresa_id || null,
         role: profile.role || 'funcionario',
         mfaVerified: !profile.mfa_enabled,
@@ -80,6 +97,7 @@ export async function authRoutes(app) {
       const full = makeSessionData(
         sessData.userId,
         sessData.email,
+        sessData.nome,
         sessData.empresaId,
         sessData.role,
         session.access_token,
@@ -224,15 +242,15 @@ export async function authRoutes(app) {
       // Criar perfil na tabela usuarios via pool (client ANON e bloqueado por RLS)
       try {
         await app.pool.query(
-          'INSERT INTO usuarios (id, email, nome, role, empresa_id, mfa_enabled) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (email) DO NOTHING',
-          [data.user.id, data.user.email, name || data.user.email.split('@')[0], 'funcionario', null, false]
+          'INSERT INTO usuarios (id, email, nome, role, empresa_id, mfa_enabled, status) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (email) DO NOTHING',
+          [data.user.id, data.user.email, name || data.user.email.split('@')[0], 'funcionario', null, false, 'pendente']
         );
       } catch (profileError) {
         console.error('[auth/register] erro ao criar perfil:', profileError);
       }
       reply.send({
         user: { id: data.user.id, email: data.user.email, nome: name || data.user.email.split('@')[0] },
-        message: 'Usuário cadastrado com sucesso. Verifique seu email para confirmar a conta.',
+        message: 'Conta criada. Aguardando aprovação do administrador.',
       });
     } catch (err) {
       console.error('[auth/register] erro:', err);

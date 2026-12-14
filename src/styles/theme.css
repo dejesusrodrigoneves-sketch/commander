@@ -556,9 +556,14 @@ h3 { color: var(--obsidian); font-size: 20px; font-weight: 800; letter-spacing: 
   .order-catalog, .bill-panel { padding: 18px; }
   .order-products { grid-template-columns: 1fr; gap: 10px; }
   .order-products > button { min-height: 155px; padding: 14px; }
+  .usuario-logado { justify-self: end; }
+  .sup-row { flex-direction: column; align-items: stretch; }
+  .sup-row .btn { min-height: 44px; }
+  .panel-sup .table-scroll { overflow-x: auto; }
 }
 
 @media (max-width: 480px) {
+  .panel-sup h3, .sup-row { padding: 10px 12px; }
   .tables-grid { grid-template-columns: 1fr; }
   .order-products { grid-template-columns: 1fr; }
   .product-row {
@@ -712,4 +717,29 @@ body.force-mobile .order-products { grid-template-columns: 1fr; }
   font: 700 12px/1.4 var(--font);
   color: var(--alarm);
   margin-top: 2px;
+}
+
+
+/* ── Painel Superadmin (spec 2026-12-14-superadmin) ── */
+.panel-sup { background: var(--paper); border: 1px solid var(--fog); border-radius: var(--radius); overflow: hidden; }
+.panel-sup h3 { padding: 14px 18px; border-bottom: 1px solid var(--fog); font-size: 14px; color: var(--forest); }
+.sup-row { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid #f0f2ef; flex-wrap: wrap; }
+.sup-row:last-child { border-bottom: 0; }
+.sup-who { flex: 1; min-width: 220px; }
+.sup-who b { display: block; color: var(--obsidian); }
+.sup-who small { color: #7a807b; }
+.sup-badge { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--mist); color: var(--forest); }
+.audit-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.audit-table th { padding: 10px 14px; text-align: left; color: #7a807b; font-size: 11px; letter-spacing: 1px; border-bottom: 1px solid var(--fog); }
+.audit-table td { padding: 9px 14px; border-bottom: 1px solid #f0f2ef; }
+.sup-note { font-size: 12px; color: var(--charcoal); background: var(--mist); border-radius: 10px; padding: 8px 12px; margin-bottom: 14px; }
+.senha-row { display: flex; gap: 8px; align-items: center; }
+.senha-row input { flex: 1; }
+
+.usuario-logado {
+  margin-left: auto;
+  display: inline-flex; align-items: center;
+  background: var(--forest); color: var(--paper);
+  border: 2px dashed #000; border-radius: var(--radius-pill);
+  padding: 7px 14px; font-size: 13px; font-weight: 700; white-space: nowrap;
 }

@@ -292,5 +292,41 @@ export function createRepositories() {
         ),
       },
     },
+    superadmin: {
+      pendentes: (db) => db.query(
+        "select id, email, nome, created_at from usuarios where status = $1 order by created_at",
+        ["pendente"],
+      ),
+      setStatusPendenteGuard: (db, id, status) => db.query(
+        "update usuarios set status = $2, updated_at = now() where id = $1 and status = 'pendente' returning id, email",
+        [id, status],
+      ),
+      alvoPorId: (db, id) => db.query(
+        "select id, email, nome, role, empresa_id, status from usuarios where id = $1",
+        [id],
+      ),
+      empresas: (db) => db.query(
+        "select e.id, e.nome, e.created_at, (select count(*) from usuarios u where u.empresa_id = e.id)::int as usuarios, (select count(*) from orders o where o.empresa_id = e.id and o.status = 'closed')::int as comandas_fechadas from empresas e order by e.created_at desc",
+        [],
+      ),
+      usuariosDaEmpresa: (db, empresaId) => db.query(
+        "select id, email, nome, role from usuarios where empresa_id = $1 order by email",
+        [empresaId],
+      ),
+      auditoria: (db) => db.query(
+        "select attempt_id, actor_usuario_id, action, target_email, resultado, motivo, ip, dispositivo, sistema, created_at from audit_log order by created_at desc limit 100",
+        [],
+      ),
+    },
+    auditLog: {
+      registrar: (db, a) => db.query(
+        "insert into audit_log (attempt_id, actor_usuario_id, action, target_usuario_id, target_email, resultado, motivo, detalhe, ip, user_agent, dispositivo, sistema) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id",
+        [a.attemptId, a.actorId ?? null, a.action, a.targetId ?? null, a.targetEmail ?? null, a.resultado ?? null, a.motivo ?? null, a.detalhe ?? null, a.ip ?? null, a.userAgent ?? null, a.dispositivo ?? null, a.sistema ?? null],
+      ),
+      atualizarResultado: (db, attemptId, resultado, motivo) => db.query(
+        "update audit_log set resultado = $2, motivo = $3 where attempt_id = $1 and action = 'reset_senha_tentativa'",
+        [attemptId, resultado, motivo],
+      ),
+    },
   };
 }

@@ -27,6 +27,7 @@ export async function requireAuth(req, reply) {
   const user = {
     userId: session.userId,
     email: session.email,
+    nome: session.nome ?? null,
     empresaId: session.empresaId,
     role: session.role,
     mfaVerified: session.mfaVerified,
@@ -66,8 +67,20 @@ export async function requireMFA(req, reply) {
 export async function requireEmpresa(req, reply) {
   const user = await requireAuth(req, reply);
   if (!user) return false;
-  if (!user.empresaId && user.role !== 'admin') {
+  if (!user.empresaId && user.role !== 'admin' && user.role !== 'superadmin') {
     reply.code(403).send({ error: { code: 'empresa_nao_vinculada', message: 'Usuário não vinculado a nenhuma empresa' } });
+    return false;
+  }
+  return true;
+}
+
+
+// Superadmin global (spec 2026-12-14): handler DIRETO, role exata 'superadmin'.
+export async function requireSuperadmin(req, reply) {
+  const user = await requireAuth(req, reply);
+  if (!user) return false;
+  if (user.role !== 'superadmin') {
+    reply.code(403).send({ error: { code: 'forbidden', message: 'Papel insuficiente' } });
     return false;
   }
   return true;
