@@ -217,6 +217,19 @@ for (const aba of SUPERADMIN_ABAS) {
   qs("#nav-superadmin-" + aba).addEventListener("click", () => showSuperadminScreen(aba));
 }
 
+// Sessão expirada (401 em qualquer rota): limpa estado e volta ao login com
+// mensagem amigável — nunca deixa o leigo preso numa página "com erro".
+window.addEventListener("commander:unauthenticated", () => {
+  currentUser = null;
+  atualizarUsuarioLogado();
+  for (const aba of SUPERADMIN_ABAS) {
+    const view = qs("#view-superadmin-" + aba);
+    if (view) { view.hidden = true; view.classList.remove("active"); }
+  }
+  showLoginView();
+  showToast("Sua sessão expirou. Faça login novamente.", true);
+});
+
 initAuth().then(ok => {
   if (ok) {
     if (currentUser && currentUser.role === "superadmin") { showSuperadminScreen(); return; }

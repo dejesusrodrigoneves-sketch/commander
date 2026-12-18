@@ -1,5 +1,6 @@
 export function createApiClient(baseUrl, fetchImpl) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
+  let lastUnauthDispatch = 0; // guard: 1 disparo de sessão expirada por janela de 5s
 
   async function request(path, opts) {
     opts = opts || {};
@@ -17,6 +18,15 @@ export function createApiClient(baseUrl, fetchImpl) {
       const err = new Error((data && data.error && data.error.message) || "Erro HTTP " + res.status);
       err.status = res.status;
       err.code = (data && data.error && data.error.code) || "request_failed";
+      // Sessão morta (TTL expirado ou sem cookie): dispara o logout amigável global
+      // UMA vez por rajada (guard 5s) — main.js limpa o estado e volta ao login.
+      if (res.status === 401 && (err.code === "session_expired" || err.code === "unauthenticated")) {
+        const now = Date.now();
+        if (now - lastUnauthDispatch > 5000) {
+          lastUnauthDispatch = now;
+          try { window.dispatchEvent(new CustomEvent("commander:unauthenticated")); } catch (e) { /* sem window */ }
+        }
+      }
       throw err;
     }
     return data;

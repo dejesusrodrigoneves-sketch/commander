@@ -94,6 +94,9 @@ export async function authRoutes(app) {
         role: profile.role || 'funcionario',
         mfaVerified: !profile.mfa_enabled,
       };
+      // Política de sessão (spec 2026-12-18): janela deslizante 2h + teto 24h.
+      // O TTL NÃO depende do expires_in do Supabase (os tokens não são usados pelo BFF).
+      const ttl = app.config.sessionTtlSeconds;
       const full = makeSessionData(
         sessData.userId,
         sessData.email,
@@ -102,10 +105,10 @@ export async function authRoutes(app) {
         sessData.role,
         session.access_token,
         session.refresh_token,
-        session.expires_in,
+        ttl,
         sessData.mfaVerified,
       );
-      await saveSession(sessionId, full, session.expires_in);
+      await saveSession(sessionId, full, ttl);
       // Cookie cross-site: o front (workers.dev) e a API (railway.app) sao sites
       // diferentes, entao o navegador so envia o cookie com SameSite 'none' (+ Secure).
       // O prefixo __Host- e host-bound e nunca funcionaria cross-site; nome: 'session'.
@@ -114,7 +117,7 @@ export async function authRoutes(app) {
         secure: true,
         sameSite: 'none',
         path: '/',
-        maxAge: session.expires_in,
+        maxAge: app.config.sessionMaxAgeSeconds,
       });
       reply.send({
         user: { id: profile.id, email: profile.email, nome: profile.nome, role: profile.role, empresaId: profile.empresa_id },
@@ -169,7 +172,10 @@ export async function authRoutes(app) {
         const sess = await getSession(sessionId);
         if (sess) {
           sess.mfaVerified = true;
-          await saveSession(sessionId, sess, Math.floor((sess.expiresAt - Date.now()) / 1000));
+          // Verificação MFA é atividade: sessão renova para +SESSION_TTL (os 2 relógios)
+          const mfaTtl = app.config.sessionTtlSeconds;
+          sess.expiresAt = Date.now() + mfaTtl * 1000;
+          await saveSession(sessionId, sess, mfaTtl);
         }
       }
       reply.send({ mfaVerified: true });

@@ -148,6 +148,9 @@ export async function touchSession(sessionId, ttlSeconds) {
   if (exists === 0) return;
   await redis.expire('sess:' + hash, ttlSeconds);
   await redis.expire('sess:meta:' + hash, ttlSeconds);
+  // getSession valida TAMBÉM meta.expiresAt — renovar só o TTL deixaria a sessão
+  // morta na primeira hora. Os dois relógios avançam JUNTOS.
+  await redis.hset('sess:meta:' + hash, 'expiresAt', String(Date.now() + ttlSeconds * 1000));
 }
 
 // Revoga todas as sessões de um usuário (varredura sess:meta:* — volume pequeno).

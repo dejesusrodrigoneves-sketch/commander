@@ -19,7 +19,9 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().optional(),
   REDIS_URL: z.string().optional(),
   FRONTEND_URL: z.string().optional(),
-  NODE_ENV: z.string().optional()
+  NODE_ENV: z.string().optional(),
+  SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(7200),
+  SESSION_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86400)
 });
 
 // Chaves de autenticacao que podem faltar sem impedir o boot.
@@ -89,7 +91,9 @@ export function loadConfig(env = process.env) {
     sessionSecret: cfg.SESSION_SECRET ?? null,
     redisUrl: cfg.REDIS_URL ?? null,
     frontendUrl: cfg.FRONTEND_URL ?? null,
-    nodeEnv: cfg.NODE_ENV ?? null
+    nodeEnv: cfg.NODE_ENV ?? null,
+    sessionTtlSeconds: cfg.SESSION_TTL_SECONDS,
+    sessionMaxAgeSeconds: cfg.SESSION_MAX_AGE_SECONDS
   };
 
   const problems = inspectAuthConfig(config);

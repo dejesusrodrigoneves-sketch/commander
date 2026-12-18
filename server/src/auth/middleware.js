@@ -1,5 +1,5 @@
 // Middleware de autenticação e autorização (BFF).
-import { getSession } from './store.js';
+import { getSession, touchSession, deleteSession } from './store.js';
 
 function getSessionIdFromCookie(req) {
   const cookies = req.cookies;
@@ -23,6 +23,21 @@ export async function requireAuth(req, reply) {
   if (!session) {
     reply.code(401).send({ error: { code: 'session_expired', message: 'Sessão expirada ou inválida' } });
     return null;
+  }
+  // Janela deslizante (spec 2026-12-18): cada request autenticado renova para +SESSION_TTL.
+  // Teto absoluto: createdAt > SESSION_MAX_AGE força re-login (relógio do SERVIDOR).
+  const ttl = (req.server?.config?.sessionTtlSeconds) || 7200;
+  const maxAgeMs = ((req.server?.config?.sessionMaxAgeSeconds) || 86400) * 1000;
+  if (Date.now() - Number(session.createdAt) >= maxAgeMs) {
+    try { await deleteSession(sessionId); } catch (e) { console.error('[auth] limpeza da sessão vencida falhou:', e.message); }
+    reply.code(401).send({ error: { code: 'session_expired', message: 'Sessão expirada ou inválida' } });
+    return null;
+  }
+  try {
+    await touchSession(sessionId, ttl);
+  } catch (err) {
+    // best-effort: o request já validou a sessão; falha de renovação não pode derrubá-lo
+    console.error('[auth] renovação de sessão falhou (best-effort):', err.message);
   }
   const user = {
     userId: session.userId,
