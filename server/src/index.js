@@ -4,6 +4,8 @@ import { createPool } from "./db.js";
 import { createStorage } from "./storage.js";
 import { createServices } from "./services/index.js";
 import { createApp } from "./app.js";
+import { runBillingJob } from "./billing/job.js";
+import { createAsaasClient } from "./billing/asaas.js";
 
 const config = loadConfig();
 const pool = createPool(config);
@@ -16,3 +18,17 @@ const app = await createApp({ config, pool, storage, services, migrations });
 
 await app.listen({ port: config.port, host: "0.0.0.0" });
 console.log("API ouvindo em http://0.0.0.0:" + config.port);
+
+// Job de reconciliação de cobrança (spec §9.5): trial expirado, inadimplência por
+// tolerância e retry de saga. Advisory lock evita duplicidade entre instâncias.
+const billingAsaas = config.billing?.apiKey
+  ? createAsaasClient({ baseUrl: config.billing.baseUrl, apiKey: config.billing.apiKey })
+  : null;
+const runBillingJobSafe = () =>
+  runBillingJob({ pool, asaas: billingAsaas, diasTolerancia: config.billing?.diasTolerancia ?? 3, valorMensal: config.billing?.valorMensal ?? null }).catch((e) =>
+    console.error("[billing-job] erro:", e.message)
+  );
+const BILLING_JOB_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const billingJobTimer = setInterval(runBillingJobSafe, BILLING_JOB_INTERVAL_MS);
+billingJobTimer.unref?.();
+runBillingJobSafe(); // primeira execução no boot (idempotente via advisory lock)

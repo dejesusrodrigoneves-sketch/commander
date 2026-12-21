@@ -743,3 +743,32 @@ body.force-mobile .order-products { grid-template-columns: 1fr; }
   border: 2px dashed #000; border-radius: var(--radius-pill);
   padding: 7px 14px; font-size: 13px; font-weight: 700; white-space: nowrap;
 }
+
+/* Pix overlay (spec pix-avulsa §8): modal centralizado no desktop; sheet inferior <=760. */
+.pix-overlay { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 24px; background: rgba(14,15,12,0.72); }
+.pix-overlay[hidden] { display: none; }
+.pix-modal { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 48px); overflow: hidden; border-radius: 24px; background: var(--paper); }
+.pix-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; background: var(--forest); color: var(--paper); }
+.pix-header span { color: var(--lime); font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+.pix-header h2 { margin: 6px 0 0; color: var(--paper); font-size: 24px; letter-spacing: -0.03em; }
+#pix-close { border: 0; background: transparent; color: var(--paper); font-size: 26px; min-width: 44px; min-height: 44px; cursor: pointer; }
+.pix-body { padding: 20px 24px; overflow: auto; display: grid; gap: 12px; }
+.pix-summary p { margin: 0; font-size: 14px; }
+.pix-note { margin: 0; font-size: 12px; color: var(--muted); }
+.pix-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pix-actions .btn { min-height: 44px; }
+.pix-qr-slot { display: grid; gap: 8px; justify-items: center; }
+#pix-qr-img { max-width: 280px; width: 100%; aspect-ratio: 1 / 1; }
+#pix-copia-e-cola { width: 100%; word-break: break-all; font-size: 12px; }
+.pix-fallback { font-size: 13px; }
+.pix-status { margin: 0; font-size: 13px; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .pix-overlay { padding: 0; place-items: end stretch; }
+  .pix-modal { width: 100%; max-height: 100dvh; border-radius: 24px 24px 0 0; }
+}
+@media (max-width: 480px) {
+  .pix-actions { flex-direction: column; }
+  .pix-actions .btn { width: 100%; }
+  #pix-qr-img { max-width: 100%; }
+}

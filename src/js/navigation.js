@@ -1,4 +1,4 @@
-export const VIEWS = ["mesas", "produtos", "caixa"];
+export const VIEWS = ["mesas", "produtos", "caixa", "billing"];
 
 // O CSS do tema usa .screen{display:none} / .screen.active{display:block}.
 // Por isso a classe .active precisa ser alternada JUNTO com o atributo hidden:

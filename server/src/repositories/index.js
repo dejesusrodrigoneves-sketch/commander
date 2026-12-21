@@ -306,8 +306,25 @@ export function createRepositories() {
         [id],
       ),
       empresas: (db) => db.query(
-        "select e.id, e.nome, e.created_at, (select count(*) from usuarios u where u.empresa_id = e.id)::int as usuarios, (select count(*) from orders o where o.empresa_id = e.id and o.status = 'closed')::int as comandas_fechadas from empresas e order by e.created_at desc",
+        "select e.id, e.nome, e.created_at, e.billing_status, e.trial_ends_at, e.isento_cobranca, (e.asaas_subscription_id is not null) as tem_assinatura, e.cobranca_valor, e.cpf_cnpj, (select count(*) from usuarios u where u.empresa_id = e.id)::int as usuarios, (select count(*) from orders o where o.empresa_id = e.id and o.status = 'closed')::int as comandas_fechadas from empresas e order by e.created_at desc",
         [],
+      ),
+      // Billing (spec v2 §9.7): leitura + guards idempotentes/atômicos.
+      billingEmpresaPorId: (db, id) => db.query(
+        "select id, billing_status, isento_cobranca, asaas_subscription_id, trial_ends_at from empresas where id = $1",
+        [id],
+      ),
+      isentarEmpresaGuard: (db, id) => db.query(
+        "update empresas set isento_cobranca = true, billing_status = 'isenta', billing_updated_at = now() where id = $1 and not (isento_cobranca and billing_status = 'isenta') returning id",
+        [id],
+      ),
+      retomarEmpresaGuard: (db, id) => db.query(
+        "update empresas set isento_cobranca = false, billing_status = 'aguardando_pagamento', billing_updated_at = now() where id = $1 and billing_status in ('isenta', 'cancelada') returning id",
+        [id],
+      ),
+      cancelarEmpresaGuard: (db, id) => db.query(
+        "update empresas set isento_cobranca = false, billing_status = 'cancelada', billing_updated_at = now() where id = $1 and asaas_subscription_id is not null and billing_status <> 'cancelada' returning id",
+        [id],
       ),
       usuariosDaEmpresa: (db, empresaId) => db.query(
         "select id, email, nome, role from usuarios where empresa_id = $1 order by email",

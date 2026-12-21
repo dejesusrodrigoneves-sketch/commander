@@ -28,3 +28,6 @@
   body > *:not(#print-receipt) { display: none !important; }
   #print-receipt { display: block !important; }
 }
+
+/* Overlay pix nunca imprime (spec pix-avulsa §8). */
+#pix-overlay { display: none !important; }

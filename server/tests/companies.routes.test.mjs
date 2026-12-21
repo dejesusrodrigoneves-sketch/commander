@@ -69,7 +69,8 @@ function makeApp({ auth = null, pool = null, supabase = fakeSupabase, redis = fa
     config: loadConfig(env),
     pool: pool || fakePool(),
     storage: null,
-    services: {}
+    services: {},
+    adminClient: { auth: { admin: { updateUserById: async () => ({ error: null }), deleteUser: async () => ({ error: null }) } } }
   };
   if (auth) deps.auth = auth;
   else deps.auth = { supabase, redis };
@@ -78,7 +79,7 @@ function makeApp({ auth = null, pool = null, supabase = fakeSupabase, redis = fa
 
 test("POST /api/companies cria empresa + usuário admin (onboarding)", async () => {
   const app = await makeApp();
-  const res = await app.inject({ method: "POST", url: "/api/companies", payload: { name: "Ana Bar", email: "ana@bar.com", password: "senha123", nome: "Ana" } });
+  const res = await app.inject({ method: "POST", url: "/api/companies", payload: { name: "Ana Bar", email: "ana@bar.com", password: "senha123", nome: "Ana", cpfCnpj: "12345678901" } });
   assert.equal(res.statusCode, 201, res.body);
   const body = res.json();
   assert.ok(body.empresa && body.empresa.id);
@@ -104,7 +105,7 @@ test("POST /api/companies valida body obrigatório", async () => {
 
 test("POST /api/companies retorna 503 quando auth degradada", async () => {
   const app = await makeApp({ auth: { supabase: null, redis: null, error: 'SUPABASE_ANON_KEY ausente', code: 'auth_misconfigured' } });
-  const res = await app.inject({ method: "POST", url: "/api/companies", payload: { name: "X", email: "x@x.com", password: "123456" } });
+  const res = await app.inject({ method: "POST", url: "/api/companies", payload: { name: "X", email: "x@x.com", password: "123456", cpfCnpj: "98765432100" } });
   assert.equal(res.statusCode, 503);
   const body = res.json();
   assert.equal(body.error, 'auth_misconfigured');
@@ -117,7 +118,7 @@ test("POST /api/companies rollback e limpa usuário Auth se falhar no Postgres",
   pool.setFailOn('INSERT INTO usuarios');
   const app = await makeApp({ pool });
   // Email que passa no Supabase (não é fail@test.com) mas falha no Postgres
-  const res = await app.inject({ method: "POST", url: "/api/companies", payload: { name: "Fail", email: "postgres-fail@test.com", password: "senha123" } });
+  const res = await app.inject({ method: "POST", url: "/api/companies", payload: { name: "Fail", email: "postgres-fail@test.com", password: "senha123", cpfCnpj: "11111111111" } });
   assert.equal(res.statusCode, 500);
   const sqls = pool.calls.map(c => c.sql).join(' ');
   assert.ok(/ROLLBACK/i.test(sqls));

@@ -14,6 +14,8 @@ import { statsRoutes } from "./routes/stats.js";
 import { authRoutes } from "./routes/auth.js";
 import { companiesRoutes } from "./routes/companies.js";
 import { superadminRoutes } from "./routes/superadmin.js";
+import { createBillingGate } from "./billing/gate.js";
+import { billingRoutes } from "./routes/billing.js";
 import { createAuthClients } from "./auth/clients.js";
 import { resetRedisClient } from "./auth/store.js";
 
@@ -24,6 +26,8 @@ export async function createApp(deps = {}) {
   app.decorate("storage", deps.storage);
   app.decorate("services", deps.services);
   app.decorate("repos", deps.repos ?? null);
+  app.decorate("asaasClient", deps.asaasClient || null);
+  app.decorate("adminClient", deps.adminClient || null);
   app.decorate("migrations", deps.migrations ?? null);
 
   // Autenticacao resolvida em tempo de execucao e NUNCA no escopo do modulo:
@@ -57,8 +61,14 @@ export async function createApp(deps = {}) {
   });
   const origins = deps.config?.allowedOrigins ?? true;
   await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true, credentials: true });
-  await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
+  // Webhook excluido do global (H-B0.15): tem rate limit dedicado em routes/billing.js.
+  await app.register(rateLimit, { max: 100, timeWindow: "1 minute", allowList: (request) => String(request.url).startsWith("/api/webhooks/") });
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+
+  // Gate de cobrança (spec v2 §9.4): hook global; no-op sem config.billing/pool.
+  if (deps.config?.billing && deps.pool) {
+    app.addHook("preHandler", createBillingGate({ config: deps.config, pool: deps.pool }));
+  }
 
   app.setNotFoundHandler((request, reply) => {
     reply.status(404).send({ error: { code: "not_found", message: "Rota nao encontrada" } });
@@ -123,6 +133,7 @@ export async function createApp(deps = {}) {
   await app.register(statsRoutes, { prefix: "/api" });
   await app.register(companiesRoutes, { prefix: "/api" });
   await app.register(superadminRoutes, { prefix: "/api" });
+  await app.register(billingRoutes, { prefix: "/api" });
   // O prefixo inclui /auth: o frontend (src/js/auth.js) chama /api/auth/login,
   // /api/auth/me etc. Registrar em /api expunha as rotas como /api/login (404 no login).
   await app.register(authRoutes, { prefix: "/api/auth" });

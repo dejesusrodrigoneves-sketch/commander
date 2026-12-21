@@ -21,6 +21,7 @@
       <button id="nav-mesas" class="active" data-screen="mesas"><span class="nav-dot"></span>Mesas</button>
       <button id="nav-produtos" data-screen="produtos">Produtos</button>
       <button id="nav-caixa" data-screen="caixa">Caixa</button>
+      <button id="nav-billing" data-screen="billing">Assinatura</button>
       <button id="nav-superadmin-pendentes" data-screen="pendentes" hidden>Contas pendentes</button>
       <button id="nav-superadmin-empresas" data-screen="empresas" hidden>Empresas cadastradas</button>
       <button id="nav-superadmin-logs" data-screen="logs" hidden>Logs</button>
@@ -32,6 +33,8 @@
       <div><small>CAIXA ABERTO</small><strong id="register-time">—</strong></div>
     </div>
   </header>
+
+  <div id="billing-banner" class="billing-banner" hidden role="status"></div>
 
   <main>
     <section id="view-mesas" class="screen" hidden>
@@ -216,6 +219,11 @@
               <label for="reg-name">Nome da empresa</label>
               <input id="reg-name" name="name" type="text" required placeholder="Ex.: Meu Bar Ltda">
             </div>
+            <div class="field">
+              <label for="reg-cpf-cnpj">CPF/CNPJ</label>
+              <input id="reg-cpf-cnpj" name="cpfCnpj" type="text" required inputmode="numeric" maxlength="18" placeholder="Somente números (11 CPF ou 14 CNPJ)">
+            </div>
+            <p class="login-note">Teste grátis por 14 dias. Após o período, assinatura mensal (após o vencimento: multa 2% + juros 1% ao mês).</p>
             <button class="btn btn-primary" type="submit">Criar empresa e entrar</button>
             <p class="login-help" id="reg-error" hidden></p>
             <p class="login-note">Já tem acesso? <button class="btn btn-outline" id="btn-back-to-login" type="button">Fazer login</button></p>
@@ -223,6 +231,41 @@
         </div>
       </section>
     </section>
+
+    <section id="view-billing" class="screen" hidden>
+      <div class="page-intro">
+        <div>
+          <p class="eyebrow">ASSINATURA</p>
+          <h1>COBRANÇA.</h1>
+        </div>
+      </div>
+      <div id="billing-panel" class="billing-panel"></div>
+    </section>
+
+    <div id="pix-overlay" class="pix-overlay" hidden>
+      <section class="pix-modal" role="dialog" aria-modal="true" aria-labelledby="pix-title">
+        <header class="pix-header">
+          <div><span>COBRANÇA PIX</span><h2 id="pix-title">Cobrança Pix</h2></div>
+          <button id="pix-close" aria-label="Fechar cobrança" type="button">×</button>
+        </header>
+        <div class="pix-body">
+          <div id="pix-summary" class="pix-summary"></div>
+          <div id="pix-qr-slot" class="pix-qr-slot" hidden>
+            <img id="pix-qr-img" alt="QR Code Pix">
+            <textarea id="pix-copia-e-cola" readonly rows="3" aria-label="Copia e cola Pix"></textarea>
+            <button id="pix-copy-emv" class="btn btn-outline" type="button">Copiar copia-e-cola</button>
+          </div>
+          <p class="pix-note">Por limitação da API Asaas, o QR e o copia-e-cola são exibidos na página do Asaas; este overlay concentra status, link e cópia.</p>
+          <div class="pix-actions">
+            <button id="pix-open-asaas" class="btn btn-primary" type="button">Abrir QR e copia-e-cola no Asaas</button>
+            <button id="pix-copy-link" class="btn btn-outline" type="button">Copiar link da cobrança</button>
+            <button id="pix-wallet" class="btn btn-outline" type="button" hidden>Abrir no app (wallet)</button>
+          </div>
+          <a id="pix-fallback" class="pix-fallback" hidden target="_blank" rel="noopener"></a>
+          <p id="pix-status-line" class="pix-status"></p>
+        </div>
+      </section>
+    </div>
 
   </main>
 

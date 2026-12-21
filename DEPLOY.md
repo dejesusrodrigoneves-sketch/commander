@@ -109,3 +109,31 @@ VITE_API_URL=https://<api>.up.railway.app
 2. Vincule esse usuário a uma empresa (ou crie a empresa primeiro via endpoint /api/companies como admin-mestre).
 3. O admin-mestre pode ver todas as empresas e cadastrar novas empresas via endpoint /api/companies.
 ```
+
+## Billing / Asaas (spec v2)
+
+### Variáveis (Railway)
+Ver bloco "Billing / Asaas" no `.env.example`. Regras:
+- `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` **nunca** vão para o frontend.
+- `ASAAS_BASE_URL`: produção `https://api.asaas.com`; sandbox `https://api-sandbox.asaas.com`.
+  O boot loga erro forte quando `NODE_ENV=production` aponta para sandbox (guard B1.6), sem derrubar o app.
+
+### Webhook do Asaas (criar POR AMBIENTE)
+1. No painel Asaas (ou `POST /v3/webhooks`), crie o webhook apontando para
+   `https://SEU-API.exemplo.app/api/webhooks/asaas`.
+2. `sendType: SEQUENTIALLY` (preserva ordem); `authToken` = `ASAAS_WEBHOOK_TOKEN` (32–255 chars, não é a API Key).
+3. Eventos mínimos: `PAYMENT_CONFIRMED, PAYMENT_RECEIVED, PAYMENT_OVERDUE, PAYMENT_DELETED, PAYMENT_RESTORED,
+   PAYMENT_REFUNDED, PAYMENT_CHARGEBACK_REQUESTED, PAYMENT_AWAITING_CHARGEBACK_REVERSAL, PAYMENT_CHARGEBACK_DISPUTE,
+   SUBSCRIPTION_CREATED, SUBSCRIPTION_UPDATED, SUBSCRIPTION_INACTIVATED, SUBSCRIPTION_DELETED,
+   CHECKOUT_CREATED, CHECKOUT_PAID, CHECKOUT_CANCELED, CHECKOUT_EXPIRED`.
+4. O endpoint valida o header `asaas-access-token` (timing-safe) e persiste em `billing_eventos`
+   **antes** do 200 (idempotência por `event_id`). Sem token configurado, responde 401 para tudo (fail-closed).
+5. A fila do Asaas pausa após 15 falhas consecutivas e eventos param há 14 dias são excluídos —
+   monitore o e-mail de alerta e o job de reconciliação (`server/src/billing/job.js`, advisory lock) é a rede de segurança.
+
+### Migrações
+`0012_billing_empresas.sql` (colunas de billing em `empresas` + CHECKs + índices únicos parciais) e
+`0013_billing_eventos.sql` (`billing_eventos`). Aplicadas no boot via `migrateAtBoot` (idempotente).
+
+### Multa/juros de Pix
+A API do Asaas rejeita `fine`/`interest` em subscriptions **PIX** (parse_error). Configure multa (2%) e juros (1%/mês) para Pix no **painel Asaas** (conta → configurações de cobrança por tipo). Cartão continua recebendo `fine`/`interest` via API (checkout recorrente).

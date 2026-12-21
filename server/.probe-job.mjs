@@ -1,0 +1,11 @@
+import { readFileSync } from "node:fs";
+const src = readFileSync("server/src/billing/job.js", "utf8");
+const m = src.match(/"update empresas set billing_status = 'aguardando_pagamento'[^"]*"/);
+console.log("SQL extraído:", m ? m[0].slice(0, 120) : "NÃO ENCONTRADO");
+const sql = m ? m[0].slice(1, -1) : "";
+console.log("regex trials casa:", /update empresas set billing_status = 'aguardando_pagamento'/i.test(sql.trim()));
+const NOW = new Date("2026-12-20T12:00:00Z").getTime();
+const params = [new Date(NOW).toISOString()];
+const e = { id: "e1", billing_status: "trial", trial_ends_at: new Date(NOW - 86400000).toISOString(), isento_cobranca: false };
+console.log("condição trial:", e.billing_status === "trial", Boolean(e.trial_ends_at), new Date(e.trial_ends_at).getTime() < params[0], !e.isento_cobranca);
+process.exit(0);

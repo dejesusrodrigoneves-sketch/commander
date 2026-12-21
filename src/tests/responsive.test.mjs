@@ -58,3 +58,12 @@ test("CSS morto .superadmin-grid foi removido (wrapper não existe mais no HTML)
   assert.ok(!html.includes("superadmin-grid"), "index.html ainda referencia o wrapper removido");
   assert.ok(!css.includes(".superadmin-grid"), "CSS morto .superadmin-grid ainda presente");
 });
+
+test("overlay pix segue os breakpoints do tema (spec pix-avulsa §8)", () => {
+  assert.ok(css.includes(".pix-overlay { position: fixed"), "base pix-overlay ausente");
+  assert.ok(css.includes(".pix-modal { width: 100%; max-height: 100dvh;"), "sheet mobile (760) ausente");
+  assert.ok(css.includes(".pix-actions { flex-direction: column;"), "stack 480 ausente");
+  assert.ok(css.includes("#pix-qr-img { max-width: 280px;"), "slot QR sem tamanho desktop");
+  assert.ok(css.includes(".pix-actions .btn { min-height: 44px;"), "botões sem alvo de toque");
+  assert.ok(style.includes(".billing-cob-row"), "linha de cobrança sem estilo de botão");
+});

@@ -74,6 +74,8 @@ export function showLoading(operation = 'default', customText = null) {
         textEl.classList.add('fade-in');
       }, 200);
     }, 1200);
+    // node --test: texto-cycle não segura o processo vivo (browser: no-op).
+    if (textCycleInterval && textCycleInterval.unref) textCycleInterval.unref();
   }
 }
 

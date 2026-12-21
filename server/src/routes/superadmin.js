@@ -3,6 +3,7 @@
 // Empresas: visão global com contagens por SUBQUERY (sem fan-out de join).
 import { requireAuth, requireSuperadmin } from '../auth/middleware.js';
 import { createRepositories } from '../repositories/index.js';
+import { createAsaasClient } from '../billing/asaas.js';
 import { revokeSessionsForUser } from '../auth/store.js';
 import { deriveDispositivoSistema } from '../domain/useragent.js';
 import crypto from 'node:crypto';
@@ -55,9 +56,93 @@ export async function superadminRoutes(app) {
     const comUsuarios = [];
     for (const e of rows) {
       const { rows: usuarios } = await repos.superadmin.usuariosDaEmpresa(app.pool, e.id);
-      comUsuarios.push({ ...e, usuariosList: usuarios });
+      const { cpf_cnpj, asaas_subscription_id, ...rest } = e;
+      comUsuarios.push({ ...rest, usuariosList: usuarios, cpfCnpjMascarado: maskCpfCnpj(cpf_cnpj) });
     }
     return { total: rows.length, empresas: comUsuarios };
+  });
+
+  // Billing (spec v2 §9.7). CPF/CNPJ nunca sai inteiro; IDs Asaas não voltam.
+  const maskCpfCnpj = (raw) => {
+    const d = String(raw || '').replace(/\D/g, '');
+    if (d.length === 11) return d.slice(0, 3) + '.***.**-' + d.slice(9);
+    if (d.length === 14) return d.slice(0, 2) + '.***.**/' + d.slice(12);
+    return '***';
+  };
+  const asaasCliente = () => {
+    if (app.asaasClient) return app.asaasClient;
+    if (app.config?.billing?.apiKey) return createAsaasClient({ baseUrl: app.config.billing.baseUrl, apiKey: app.config.billing.apiKey });
+    return null;
+  };
+  const sagaCancelarAssinatura = async (empresaId) => {
+    try {
+      const { rows } = await repos.superadmin.billingEmpresaPorId(app.pool, empresaId);
+      const sub = rows[0] && rows[0].asaas_subscription_id;
+      if (!sub) return;
+      const c = asaasCliente();
+      if (c) await c.cancelarAssinatura(sub);
+    } catch (e) {
+      // Saga best-effort: o job de reconciliação (task 9) refaz quando o Asaas falhar.
+      console.error('[superadmin] saga cancelamento falhou (job reconcilia):', e.message);
+    }
+  };
+
+  app.post('/superadmin/empresas/:id/isentar', { preHandler: [requireAuth, requireSuperadmin] }, async (req, reply) => {
+    const client = await app.pool.connect();
+    try {
+      await client.query('begin');
+      const upd = await repos.superadmin.isentarEmpresaGuard(client, req.params.id);
+      if (!upd.rows[0]) { await client.query('rollback'); return { ok: true, idempotente: true }; }
+      await repos.auditLog.registrar(client, { attemptId: crypto.randomUUID(), action: 'isentar_empresa', actorId: req.user.userId, resultado: 'sucesso', detalhe: { empresaId: req.params.id }, ip: req.ip, userAgent: req.headers['user-agent'] });
+      await client.query('commit');
+      await sagaCancelarAssinatura(req.params.id);
+      return { ok: true };
+    } catch (e) {
+      await client.query('rollback');
+      throw e;
+    } finally { client.release(); }
+  });
+
+  app.post('/superadmin/empresas/:id/retomar-cobranca', { preHandler: [requireAuth, requireSuperadmin] }, async (req, reply) => {
+    const client = await app.pool.connect();
+    try {
+      await client.query('begin');
+      const upd = await repos.superadmin.retomarEmpresaGuard(client, req.params.id);
+      if (!upd.rows[0]) {
+        await client.query('rollback');
+        const { rows } = await repos.superadmin.billingEmpresaPorId(app.pool, req.params.id);
+        const st = rows[0] && rows[0].billing_status;
+        if (st === 'aguardando_pagamento') return { ok: true, idempotente: true };
+        return reply.code(409).send({ error: { code: 'estado_invalido', message: 'Só é possível retomar de isenta/cancelada' } });
+      }
+      await repos.auditLog.registrar(client, { attemptId: crypto.randomUUID(), action: 'retomar_cobranca_empresa', actorId: req.user.userId, resultado: 'sucesso', detalhe: { empresaId: req.params.id }, ip: req.ip, userAgent: req.headers['user-agent'] });
+      await client.query('commit');
+      return { ok: true };
+    } catch (e) {
+      await client.query('rollback');
+      throw e;
+    } finally { client.release(); }
+  });
+
+  app.post('/superadmin/empresas/:id/cancelar-cobranca', { preHandler: [requireAuth, requireSuperadmin] }, async (req, reply) => {
+    const client = await app.pool.connect();
+    try {
+      const antes = await repos.superadmin.billingEmpresaPorId(app.pool, req.params.id);
+      const emp = antes.rows[0];
+      if (!emp) return reply.code(404).send({ error: { code: 'empresa_nao_encontrada', message: 'Empresa nao encontrada' } });
+      if (emp.billing_status === 'cancelada') return { ok: true, idempotente: true };
+      if (!emp.asaas_subscription_id) return reply.code(409).send({ error: { code: 'cobranca_inexistente', message: 'Empresa sem assinatura no Asaas' } });
+      await client.query('begin');
+      const upd = await repos.superadmin.cancelarEmpresaGuard(client, req.params.id);
+      if (!upd.rows[0]) { await client.query('rollback'); return { ok: true, idempotente: true }; }
+      await repos.auditLog.registrar(client, { attemptId: crypto.randomUUID(), action: 'cancelar_cobranca_empresa', actorId: req.user.userId, resultado: 'sucesso', detalhe: { empresaId: req.params.id }, ip: req.ip, userAgent: req.headers['user-agent'] });
+      await client.query('commit');
+      await sagaCancelarAssinatura(req.params.id);
+      return { ok: true };
+    } catch (e) {
+      await client.query('rollback');
+      throw e;
+    } finally { client.release(); }
   });
 
   app.get('/superadmin/auditoria', { preHandler: [requireAuth, requireSuperadmin] }, async () => {

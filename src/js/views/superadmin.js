@@ -56,11 +56,30 @@ export function createSuperadminView({ api, showToast }) {
       row.className = "sup-row";
       row.innerHTML = '<div class="sup-who"><b>' + escapeHTML(e.nome) + '</b><small>criada em ' +
         new Date(e.created_at).toLocaleDateString("pt-BR") + ' · ' + (e.usuarios ?? 0) +
-        ' usuário(s) · ' + (e.comandas_fechadas ?? 0) + ' comanda(s) fechada(s)</small></div>';
+        ' usuário(s) · ' + (e.comandas_fechadas ?? 0) + ' comanda(s) fechada(s)</small>' +
+        '<small class="sup-billing">Situação: ' + escapeHTML(e.billing_status ?? "—") +
+        (e.isento_cobranca ? " · isenta" : "") +
+        (e.cpfCnpjMascarado ? " · CPF/CNPJ " + escapeHTML(e.cpfCnpjMascarado) : "") + "</small></div>";
       const b = document.createElement("button");
       b.className = "btn btn-outline"; b.textContent = "Redefinir senha";
       b.onclick = () => abrirModal(e);
       row.appendChild(b);
+      // Ações de cobrança (spec v2 §9.7): idempotentes no backend, auditadas.
+      const acoes = document.createElement("span");
+      acoes.className = "sup-acoes";
+      const mkAcao = (label, fn) => {
+        const btn = document.createElement("button");
+        btn.className = "btn btn-outline"; btn.textContent = label;
+        btn.onclick = async () => {
+          try { await fn(); showToast("Ação registrada — auditoria no backend."); await refresh(); }
+          catch (err) { showToast(err.message, true); }
+        };
+        return btn;
+      };
+      acoes.appendChild(mkAcao("Isentar", () => api.superadminIsentar(e.id)));
+      acoes.appendChild(mkAcao("Retomar cobrança", () => api.superadminRetomar(e.id)));
+      acoes.appendChild(mkAcao("Cancelar cobrança", () => api.superadminCancelar(e.id)));
+      row.appendChild(acoes);
       el.appendChild(row);
     }
   }

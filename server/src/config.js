@@ -21,7 +21,18 @@ const envSchema = z.object({
   FRONTEND_URL: z.string().optional(),
   NODE_ENV: z.string().optional(),
   SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(7200),
-  SESSION_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86400)
+  SESSION_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86400),
+  // Billing (spec v2 §9.1): opcionais de proposito — ausencia degrada, nao derruba o boot.
+  ASAAS_API_KEY: z.string().optional(),
+  ASAAS_BASE_URL: z.string().optional(),
+  ASAAS_WEBHOOK_TOKEN: z.string().optional(),
+  TRIAL_DAYS: z.coerce.number().int().positive().default(14),
+  BILLING_VALOR_MENSAL: z.coerce.number().nonnegative().optional(),
+  BILLING_DIAS_TOLERANCIA: z.coerce.number().int().nonnegative().default(3),
+  BILLING_JUROS_MENSAL: z.coerce.number().nonnegative().default(1),
+  BILLING_MULTA_ATRASO: z.coerce.number().nonnegative().default(2),
+  BILLING_GATE_ENABLED: z.string().default("true").transform((s) => s.trim().toLowerCase() !== "false"),
+  ONBOARDING_RATE_MAX: z.coerce.number().int().positive().default(10)
 });
 
 // Chaves de autenticacao que podem faltar sem impedir o boot.
@@ -93,7 +104,21 @@ export function loadConfig(env = process.env) {
     frontendUrl: cfg.FRONTEND_URL ?? null,
     nodeEnv: cfg.NODE_ENV ?? null,
     sessionTtlSeconds: cfg.SESSION_TTL_SECONDS,
-    sessionMaxAgeSeconds: cfg.SESSION_MAX_AGE_SECONDS
+    sessionMaxAgeSeconds: cfg.SESSION_MAX_AGE_SECONDS,
+    billing: {
+      apiKey: cfg.ASAAS_API_KEY ?? null,
+      baseUrl: cfg.ASAAS_BASE_URL ?? "https://api-sandbox.asaas.com",
+      webhookToken: cfg.ASAAS_WEBHOOK_TOKEN ?? null,
+      trialDays: cfg.TRIAL_DAYS,
+      valorMensal: cfg.BILLING_VALOR_MENSAL ?? null,
+      diasTolerancia: cfg.BILLING_DIAS_TOLERANCIA,
+      jurosMensal: cfg.BILLING_JUROS_MENSAL,
+      multaAtraso: cfg.BILLING_MULTA_ATRASO,
+      gateEnabled: cfg.BILLING_GATE_ENABLED,
+      onboardingRateMax: cfg.ONBOARDING_RATE_MAX,
+      // Guard de boot (B1.6/N-05): produção apontando para sandbox = erro visível, não fatal.
+      sandboxEmProducao: cfg.NODE_ENV === "production" && (cfg.ASAAS_BASE_URL ?? "").includes("sandbox")
+    }
   };
 
   const problems = inspectAuthConfig(config);

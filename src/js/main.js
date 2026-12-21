@@ -12,6 +12,7 @@ import { auth, me, logout } from "./auth.js";
 import { withLoading } from "./utils/loading.js";
 import { applyViewVisibility, applySuperadminVisibility, SUPERADMIN_ABAS } from "./navigation.js";
 import { createSuperadminView } from "./views/superadmin.js";
+import { createBillingView } from "./views/billing.js";
 
 const api = createApiClient(API_BASE_URL);
 let currentView = "mesas";
@@ -45,6 +46,9 @@ function showLoginView() {
   document.querySelector("#view-mesas").hidden = true;
   document.querySelector("#view-produtos").hidden = true;
   document.querySelector("#view-caixa").hidden = true;
+  document.querySelector("#view-billing").hidden = true;
+  document.querySelector("#view-billing").classList.remove("active");
+  const bbLogin = document.querySelector("#billing-banner"); if (bbLogin) bbLogin.hidden = true;
   document.querySelector("#view-mesas").classList.remove("active");
   document.querySelector("#view-produtos").classList.remove("active");
   document.querySelector("#view-caixa").classList.remove("active");
@@ -58,6 +62,8 @@ function requireAuth() {
     document.querySelector("#view-mesas").hidden = true;
     document.querySelector("#view-produtos").hidden = true;
     document.querySelector("#view-caixa").hidden = true;
+    document.querySelector("#view-billing").hidden = true;
+    document.querySelector("#view-billing").classList.remove("active");
     document.querySelector("#view-login").hidden = false;
     document.querySelector("#view-login").classList.add("active");
     document.querySelector("nav.main-nav").hidden = true;
@@ -75,6 +81,8 @@ function showAuthenticatedView() {
     currentView = "mesas";
   }
   applyViewVisibility(document, currentView);
+  // Banner de situação (trial/bloqueado/isento) espelha o gate (spec §10.3).
+  billing.render().catch(() => {});
 }
 
 let superadminAbaAtiva = "pendentes";
@@ -88,6 +96,9 @@ function showSuperadminScreen(aba) {
   document.querySelector("#view-mesas").hidden = true;
   document.querySelector("#view-produtos").hidden = true;
   document.querySelector("#view-caixa").hidden = true;
+  document.querySelector("#view-billing").hidden = true;
+  document.querySelector("#view-billing").classList.remove("active");
+  const bbSup = document.querySelector("#billing-banner"); if (bbSup) bbSup.hidden = true;
   document.querySelector("nav.main-nav").hidden = false;
   document.querySelector("#nav-mesas").hidden = true;
   document.querySelector("#nav-produtos").hidden = true;
@@ -114,6 +125,7 @@ const mesas = createMesasView({ api, state, refreshAll, showToast, printOrder: p
 const produtos = createProdutosView({ api, state, refreshAll, showToast });
 const caixa = createCaixaView({ api, state, refreshAll, showToast, printOrder: print });
 const superadminView = createSuperadminView({ api, showToast });
+const billing = createBillingView({ api, showToast });
 
 async function refreshAll({ preserveOrder = false } = {}) {
   const { data, failed } = await loadInitialData(api);
@@ -141,6 +153,7 @@ async function showView(view) {
   if (view === "caixa") {
     try { await caixa.refresh(); } catch (error) { showToast(error.message, true); }
   }
+  if (view === "billing") { await billing.render(); }
 }
 
 qs("#btn-go-cash").addEventListener("click", () => showView("caixa"));
@@ -151,6 +164,7 @@ qs("#btn-logout").addEventListener("click", async () => {
   document.querySelector("#view-mesas").hidden = true;
   document.querySelector("#view-produtos").hidden = true;
   document.querySelector("#view-caixa").hidden = true;
+  document.querySelector("#view-billing").hidden = true;
   document.querySelector("#view-login").hidden = false;
   document.querySelector("#view-login").classList.add("active");
   document.querySelector("nav.main-nav").hidden = true;
@@ -198,7 +212,8 @@ qs("#register-company-form").addEventListener("submit", async event => {
   errorEl.hidden = true;
   try {
     await withLoading("createCompany", async () => {
-      await auth.createCompany({ name, email, password, nome: name });
+      const cpfCnpj = document.querySelector("#reg-cpf-cnpj").value;
+      await auth.createCompany({ name, email, password, nome: name, cpfCnpj });
       await auth.login(email, password);
       currentUser = await me();
       showAuthenticatedView();
@@ -210,7 +225,7 @@ qs("#register-company-form").addEventListener("submit", async event => {
   }
 });
 
-for (const view of ["mesas", "produtos", "caixa"]) {
+for (const view of ["mesas", "produtos", "caixa", "billing"]) {
   qs("#nav-" + view).addEventListener("click", () => showView(view));
 }
 for (const aba of SUPERADMIN_ABAS) {
@@ -228,6 +243,13 @@ window.addEventListener("commander:unauthenticated", () => {
   }
   showLoginView();
   showToast("Sua sessão expirou. Faça login novamente.", true);
+});
+
+// Conta pausada (402 em qualquer rota): abre a view de assinatura e avisa (spec §10.3).
+window.addEventListener("commander:billing-paused", () => {
+  if (!currentUser) return;
+  showView("billing");
+  showToast("Conta Pausada — modo somente leitura. Regularize sua assinatura.", true);
 });
 
 initAuth().then(ok => {

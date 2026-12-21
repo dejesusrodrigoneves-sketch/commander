@@ -224,6 +224,7 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
     if (overlay) overlay.hidden = true;
     document.body.classList.remove("modal-open");
     state.order = null;
+    clearInterval(clockTimer);
   }
 
   tablesEl.addEventListener("click", async event => {
@@ -357,7 +358,9 @@ export function createMesasView({ api, state, refreshAll, showToast, printOrder 
   }
 
   updateTodayLabel();
-  setInterval(updateTodayLabel, 60000);
+  const clockTimer = setInterval(updateTodayLabel, 60000);
+  // node --test: interval não pode segurar o processo vivo (browser: number.unref = no-op).
+  clockTimer.unref?.();
 
   return { renderTables, renderOrder, close };
 }

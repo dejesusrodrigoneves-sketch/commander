@@ -1,6 +1,7 @@
 export function createApiClient(baseUrl, fetchImpl) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
   let lastUnauthDispatch = 0; // guard: 1 disparo de sessão expirada por janela de 5s
+  let lastBillingDispatch = 0; // guard: 1 disparo de conta pausada por janela de 5s
 
   async function request(path, opts) {
     opts = opts || {};
@@ -25,6 +26,14 @@ export function createApiClient(baseUrl, fetchImpl) {
         if (now - lastUnauthDispatch > 5000) {
           lastUnauthDispatch = now;
           try { window.dispatchEvent(new CustomEvent("commander:unauthenticated")); } catch (e) { /* sem window */ }
+        }
+      }
+      // Conta pausada (gate 402): abre a view de assinatura e avisa o usuário (spec §10.3).
+      if (res.status === 402 && err.code === "billing_inativo") {
+        const now = Date.now();
+        if (now - lastBillingDispatch > 5000) {
+          lastBillingDispatch = now;
+          try { window.dispatchEvent(new CustomEvent("commander:billing-paused", { detail: { status: (data && data.error && data.error.status) || null } })); } catch (e) { /* sem window */ }
         }
       }
       throw err;
@@ -71,6 +80,13 @@ export function createApiClient(baseUrl, fetchImpl) {
     cashHistory: (query) => request("/api/cash/history?" + new URLSearchParams(query || {})),
     cashReport: (id) => request("/api/cash/" + id + "/report"),
     todaySales: () => request("/api/stats/today"),
+    billingPreco: () => request("/api/billing/preco"),
+    billingStatus: () => request("/api/billing/status"),
+    billingAssinar: (metodo, cpfCnpj) => request("/api/billing/assinatura", { method: "POST", body: { metodo, cpfCnpj } }),
+    billingCobrancas: () => request("/api/billing/cobrancas"),
+    superadminIsentar: (id) => request("/api/superadmin/empresas/" + id + "/isentar", { method: "POST" }),
+    superadminRetomar: (id) => request("/api/superadmin/empresas/" + id + "/retomar-cobranca", { method: "POST" }),
+    superadminCancelar: (id) => request("/api/superadmin/empresas/" + id + "/cancelar-cobranca", { method: "POST" }),
     importPreview: (payload) => request("/api/imports/legacy/preview", { method: "POST", body: payload }),
     importConfirm: (payload) => request("/api/imports/legacy/confirm", { method: "POST", body: payload })
   };
