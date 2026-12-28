@@ -16,6 +16,7 @@ import { companiesRoutes } from "./routes/companies.js";
 import { superadminRoutes } from "./routes/superadmin.js";
 import { createBillingGate } from "./billing/gate.js";
 import { billingRoutes } from "./routes/billing.js";
+import { privacidadeRoutes } from "./routes/privacidade.js";
 import { createAuthClients } from "./auth/clients.js";
 import { resetRedisClient } from "./auth/store.js";
 
@@ -60,7 +61,7 @@ export async function createApp(deps = {}) {
     parseOptions: {}
   });
   const origins = deps.config?.allowedOrigins ?? true;
-  await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true, credentials: true });
+  await app.register(cors, { origin: Array.isArray(origins) && origins.includes("*") ? true : origins ?? true, credentials: true, exposedHeaders: ["x-server-timing-total", "x-server-timing-auth"] });
   // Webhook excluido do global (H-B0.15): tem rate limit dedicado em routes/billing.js.
   await app.register(rateLimit, { max: 100, timeWindow: "1 minute", allowList: (request) => String(request.url).startsWith("/api/webhooks/") });
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
@@ -72,6 +73,16 @@ export async function createApp(deps = {}) {
 
   app.setNotFoundHandler((request, reply) => {
     reply.status(404).send({ error: { code: "not_found", message: "Rota nao encontrada" } });
+  });
+
+  // Diagnóstico de latência (spec pix-overlay §latência): total por request via header.
+  app.addHook("onRequest", async (req) => { req.__timingT0 = process.hrtime.bigint(); });
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (req.__timingT0) {
+      const ms = Number((process.hrtime.bigint() - req.__timingT0) / 1000000n);
+      reply.header("x-server-timing-total", ms);
+    }
+    return payload;
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -124,6 +135,13 @@ export async function createApp(deps = {}) {
     }
   }));
 
+  // Verificacao de propriedade de dominio para o Strix (token publico, nao sensivel).
+  // Sobreposivel via STRIX_VERIFY_API caso o asset seja re-registrado.
+  app.get("/.well-known/strix-verify.txt", async (_request, reply) => {
+    reply.header("content-type", "text/plain; charset=utf-8");
+    return process.env.STRIX_VERIFY_API || "strix-verify-c2fced500d1071df9aa00eaae109b919";
+  });
+
   await app.register(healthRoutes, { prefix: "/api" });
   await app.register(tablesRoutes, { prefix: "/api" });
   await app.register(ordersRoutes, { prefix: "/api" });
@@ -137,5 +155,7 @@ export async function createApp(deps = {}) {
   // O prefixo inclui /auth: o frontend (src/js/auth.js) chama /api/auth/login,
   // /api/auth/me etc. Registrar em /api expunha as rotas como /api/login (404 no login).
   await app.register(authRoutes, { prefix: "/api/auth" });
+  // Página pública de privacidade (LGPD) — sem prefixo /api (rota /privacidade).
+  await app.register(privacidadeRoutes);
   return app;
 }

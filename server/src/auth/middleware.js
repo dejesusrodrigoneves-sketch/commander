@@ -13,6 +13,7 @@ export async function requireAuth(req, reply) {
     reply.code(401).send({ error: { code: 'unauthenticated', message: 'Sessão não encontrada' } });
     return null;
   }
+  const tAuth = process.hrtime.bigint();
   let session;
   try {
     session = await getSession(sessionId);
@@ -33,12 +34,11 @@ export async function requireAuth(req, reply) {
     reply.code(401).send({ error: { code: 'session_expired', message: 'Sessão expirada ou inválida' } });
     return null;
   }
-  try {
-    await touchSession(sessionId, ttl);
-  } catch (err) {
-    // best-effort: o request já validou a sessão; falha de renovação não pode derrubá-lo
+  // best-effort E fora do caminho crítico: a renovação da janela deslizante não
+  // bloqueia a resposta (round-trips de Redis custam centenas de ms no proxy Railway).
+  touchSession(sessionId, ttl).catch((err) => {
     console.error('[auth] renovação de sessão falhou (best-effort):', err.message);
-  }
+  });
   const user = {
     userId: session.userId,
     email: session.email,
@@ -48,6 +48,9 @@ export async function requireAuth(req, reply) {
     mfaVerified: session.mfaVerified,
   };
   req.user = user;
+  try {
+    reply.header("x-server-timing-auth", Math.round(Number(process.hrtime.bigint() - tAuth) / 1e6));
+  } catch { /* reply já enviado */ }
   return user;
 }
 

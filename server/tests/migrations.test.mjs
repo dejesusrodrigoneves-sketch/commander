@@ -109,3 +109,4 @@ test("integracao: restricoes do esquema (requer TEST_DATABASE_URL)", async (t) =
     await pool.end();
   }
 });
+

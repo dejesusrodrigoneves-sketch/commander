@@ -434,6 +434,8 @@ h3 { color: var(--obsidian); font-size: 20px; font-weight: 800; letter-spacing: 
 .field input, .field select { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #b8bcb4; border-radius: 10px; background: var(--paper); color: var(--charcoal); }
 .field input[type="file"] { padding: 8px; }
 .field input[type="checkbox"] { width: auto; }
+/* Labels do login/cadastro (dentro do .hero-panel escuro) — legíveis no fundo forest. Escopado p/ nao afetar forms de fundo claro. */
+.hero-panel .field label { color: var(--linen); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 8px; }
 .product-modal .modal { border-radius: 20px; }
 
@@ -772,3 +774,9 @@ body.force-mobile .order-products { grid-template-columns: 1fr; }
   .pix-actions .btn { width: 100%; }
   #pix-qr-img { max-width: 100%; }
 }
+/* LGPD (spec 2026-12-27): consent rows no cadastro. */
+.consent-row { display:flex; gap:10px; align-items:flex-start; margin:0 0 14px; cursor:pointer; color:var(--linen); font-size:13px; line-height:1.5; }
+.consent-row input[type="checkbox"] { width:18px; height:18px; margin-top:2px; accent-color:var(--lime); flex:0 0 auto; cursor:pointer; }
+.consent-row small { display:block; color:#9fbf8a; font-size:11px; margin-top:3px; }
+.consent-row a { color:var(--lime); }
+

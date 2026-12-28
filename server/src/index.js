@@ -25,7 +25,7 @@ const billingAsaas = config.billing?.apiKey
   ? createAsaasClient({ baseUrl: config.billing.baseUrl, apiKey: config.billing.apiKey })
   : null;
 const runBillingJobSafe = () =>
-  runBillingJob({ pool, asaas: billingAsaas, diasTolerancia: config.billing?.diasTolerancia ?? 3, valorMensal: config.billing?.valorMensal ?? null }).catch((e) =>
+  runBillingJob({ pool, asaas: billingAsaas, diasTolerancia: config.billing?.diasTolerancia ?? 3, valorMensal: config.billing?.valorMensal ?? null, diasCancelamento: config.billing?.cancelamentoDias ?? 30 }).catch((e) =>
     console.error("[billing-job] erro:", e.message)
   );
 const BILLING_JOB_INTERVAL_MS = 24 * 60 * 60 * 1000;

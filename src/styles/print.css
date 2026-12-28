@@ -29,5 +29,9 @@
   #print-receipt { display: block !important; }
 }
 
-/* Overlay pix nunca imprime (spec pix-avulsa §8). */
-#pix-overlay { display: none !important; }
+/* Overlay pix nunca imprime (spec pix-avulsa §8).
+   BUG corrigido: a regra estaba fora do @media print e vazava para a TELA
+   (display:none !important impedia o overlay de abrir no navegador). */
+@media print {
+  #pix-overlay { display: none !important; }
+}

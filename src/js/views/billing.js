@@ -3,7 +3,23 @@
 import { formatBRL } from "../utils/money.js";
 import { escapeHTML } from "../utils/dom.js";
 
+// Diagnóstico [pix] (Fase 1): logs para rastrear a origem de falhas do overlay
+// sem alterar comportamento. Filtro no console do navegador: "[pix]".
+const log = (...args) => { try { console.log("[pix]", ...args); } catch { /* sem console */ } };
+const logErr = (...args) => { try { console.error("[pix]", ...args); } catch { /* sem console */ } };
+// querySelector com guard: loga quando o elemento some do DOM em vez de estourar mudo.
+const $pix = (sel) => {
+  const el = document.querySelector(sel);
+  if (!el) logErr("elemento ausente no DOM:", sel);
+  return el;
+};
+
 const BLOQUEADOS = ["aguardando_pagamento", "inadimplente", "cancelada"];
+// dueDate do Asaas vem como "YYYY-MM-DD" (meia-noite UTC): parsear como data LOCAL
+// evita exibir o dia anterior no fuso do usuário (America/Sao_Paulo).
+export function parseLocalDate(d) {
+  return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + "T00:00:00") : new Date(d);
+}
 const LABEL = {
   trial: "Trial",
   ativa: "Ativa",
@@ -15,6 +31,7 @@ const LABEL = {
 
 export function createBillingView({ api, showToast }) {
   let lastCobrancas = [];
+  let pixQrPayload = null;
   let pixAtual = null;
   let ultimoFoco = null;
 
@@ -41,26 +58,100 @@ export function createBillingView({ api, showToast }) {
   // Overlay "Cobrança Pix" (spec pix-avulsa §3.3): resumo + ações; slot futuro de
   // QR/copia-e-cola fica oculto até a API Asaas expor os campos (spec §2).
   function openPixOverlay(cob) {
+    log("openPixOverlay ← chamada com:", cob);
     pixAtual = cob;
     const ov = document.querySelector("#pix-overlay");
-    if (!ov) return;
+    if (!ov) { logErr("openPixOverlay: #pix-overlay NÃO encontrado no DOM — abortando"); return; }
     ultimoFoco = document.activeElement;
-    document.querySelector("#pix-summary").innerHTML =
+    const summary = $pix("#pix-summary");
+    if (summary) summary.innerHTML =
       "<p><strong>Status:</strong> " + escapeHTML(cob.status || "—") + "</p>" +
       "<p><strong>Valor:</strong> " + formatBRL(cob.value) +
-      " · <strong>Vencimento:</strong> " + (cob.dueDate ? new Date(cob.dueDate).toLocaleDateString("pt-BR") : "—") + "</p>" +
+      " · <strong>Vencimento:</strong> " + (cob.dueDate ? parseLocalDate(cob.dueDate).toLocaleDateString("pt-BR") : "—") + "</p>" +
       "<p><strong>Cobrança:</strong> " + escapeHTML(cob.id) + "</p>";
-    document.querySelector("#pix-qr-slot").hidden = true;
-    const wallet = document.querySelector("#pix-wallet");
-    wallet.hidden = !cob.walletButtonUrl;
-    wallet.onclick = () => { globalThis.open(cob.walletButtonUrl, "_blank", "noopener"); };
-    document.querySelector("#pix-fallback").hidden = true;
-    document.querySelector("#pix-status-line").textContent = "";
+    const titleEl = $pix("#pix-title");
+    if (titleEl) titleEl.textContent = cob.billingType === "PIX" ? "Cobrança Pix" : "Cobrança";
+    pixQrPayload = null;
+    const qrSlot = $pix("#pix-qr-slot"); if (qrSlot) qrSlot.hidden = true;
+    const expira = $pix("#pix-qr-expira");
+    if (expira) { expira.hidden = true; expira.textContent = ""; }
+    const refreshBtn = $pix("#pix-refresh-qr"); if (refreshBtn) refreshBtn.hidden = true;
+    const wallet = $pix("#pix-wallet");
+    if (wallet) {
+      wallet.hidden = !cob.walletButtonUrl;
+      wallet.onclick = () => { globalThis.open(cob.walletButtonUrl, "_blank", "noopener"); };
+    }
+    const fallback = $pix("#pix-fallback"); if (fallback) fallback.hidden = true;
+    const statusLine = $pix("#pix-status-line"); if (statusLine) statusLine.textContent = "";
     ov.hidden = false;
-    document.querySelector("#pix-open-asaas").focus();
+    log("openPixOverlay: overlay ABERTO (ov.hidden =", ov.hidden + ")");
+    const openBtn = $pix("#pix-open-asaas"); if (openBtn) openBtn.focus();
+    carregarQr(cob.id, cob.billingType, false);
+  }
+
+  // spec pix-overlay §4.2: QR inline via BFF com race guard por token (F1) e
+  // fail-soft granular (F11): 401 → fluxo global; 400/404 → slot oculto; 502 → aviso.
+  async function carregarQr(paymentId, billingType, auto) {
+    const token = paymentId;
+    if (billingType && billingType !== "PIX") {
+      log("carregarQr: billingType não-PIX (" + billingType + ") — slot fica oculto (F8)");
+      return;
+    }
+    log("carregarQr: iniciando para", paymentId, "(auto =" + auto + ")");
+    try {
+      const qr = await api.billingPixQrCode(paymentId);
+      log("carregarQr: resposta recebida — payload?", Boolean(qr && qr.payload), "· encodedImage?", Boolean(qr && qr.encodedImage), "· expirationDate:", qr && qr.expirationDate);
+      if (!pixAtual || pixAtual.id !== token) { log("carregarQr: resposta descartada (race A→B, F1)"); return; } // race A→B (F1)
+      const ov = document.querySelector("#pix-overlay");
+      if (!ov || ov.hidden) { log("carregarQr: overlay já fechado — resposta descartada (F1)"); return; } // resolve após fechar: descarta (F1)
+      pixQrPayload = qr.payload || null;
+      const img = $pix("#pix-qr-img"); if (img) img.src = qr.encodedImage;
+      const emv = $pix("#pix-copia-e-cola"); if (emv) emv.value = qr.payload || "";
+      const slot = $pix("#pix-qr-slot"); if (slot) slot.hidden = false;
+      const refreshBtn = $pix("#pix-refresh-qr"); if (refreshBtn) refreshBtn.hidden = false;
+      const expira = $pix("#pix-qr-expira");
+      let expirado = false;
+      if (qr.expirationDate) {
+        const d = new Date(qr.expirationDate);
+        if (!isNaN(d.getTime()) && d.getTime() > Date.now()) {
+          expira.textContent = "QR válido até " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+          expira.hidden = false;
+        } else {
+          expira.textContent = "QR expirado — atualizando…";
+          expira.hidden = false;
+          expirado = true;
+        }
+      } else {
+        if (expira) expira.hidden = true;
+      }
+      if (expirado && !auto) await carregarQr(paymentId, billingType, true); // uma atualização automática (F4)
+    } catch (e) {
+      logErr("carregarQr: FALHOU —", { status: e && e.status, code: e && e.code, message: e && e.message });
+      if (!pixAtual || pixAtual.id !== token) return;
+      const ov = document.querySelector("#pix-overlay");
+      if (!ov || ov.hidden) return;
+      const st = e && e.status;
+      if (st === 401) return; // fluxo global de sessão (api.js) — sem toast extra (F11)
+      if (st === 400 || st === 404) {
+        const slot = $pix("#pix-qr-slot"); if (slot) slot.hidden = true;
+        const refreshBtn = $pix("#pix-refresh-qr"); if (refreshBtn) refreshBtn.hidden = true;
+        return; // silencioso (F11)
+      }
+      const statusLine = $pix("#pix-status-line");
+      if (statusLine) statusLine.textContent = "Não foi possível carregar o QR agora — use Atualizar ou os botões abaixo.";
+    }
+  }
+
+  async function atualizarQr() {
+    if (!pixAtual || !pixAtual.id) return;
+    const btn = document.querySelector("#pix-refresh-qr");
+    if (btn) btn.disabled = true;
+    try { await carregarQr(pixAtual.id, pixAtual.billingType, false); }
+    finally { if (btn) btn.disabled = false; }
   }
 
   function closePixOverlay() {
+    log("closePixOverlay ← chamada");
     const ov = document.querySelector("#pix-overlay");
     if (ov) ov.hidden = true;
     if (ultimoFoco && ultimoFoco.focus) ultimoFoco.focus();
@@ -73,7 +164,7 @@ export function createBillingView({ api, showToast }) {
     const rows = lastCobrancas
       .map((c, i) =>
         '<button type="button" class="billing-cob-row" data-cob-idx="' + i + '"><span>' + escapeHTML(c.description || c.id) + "</span><span>" +
-        (c.dueDate ? new Date(c.dueDate).toLocaleDateString("pt-BR") : "—") + " · " + formatBRL(c.value) +
+        (c.dueDate ? parseLocalDate(c.dueDate).toLocaleDateString("pt-BR") : "—") + " · " + formatBRL(c.value) +
         " · " + escapeHTML(c.status || "") + "</span></button>")
       .join("") || '<p class="muted">Nenhuma cobrança ainda.</p>';
     panel.innerHTML =
@@ -86,16 +177,25 @@ export function createBillingView({ api, showToast }) {
       '<button class="btn btn-outline" id="billing-cartao">Assinar com cartão</button>' +
       "</div></div>" +
       '<div class="billing-card"><h3>Cobranças</h3>' + rows + "</div>";
-    document.querySelector("#billing-pix").onclick = () => assinar("pix");
-    document.querySelector("#billing-cartao").onclick = () => assinar("cartao");
+    document.querySelector("#billing-pix").onclick = () => { log("clique em #billing-pix (Pagar via Pix)"); assinar("pix"); };
+    document.querySelector("#billing-cartao").onclick = () => { log("clique em #billing-cartao (Assinar com cartão)"); assinar("cartao"); };
     panel.querySelectorAll("[data-cob-idx]").forEach((btn) => {
-      btn.onclick = () => openPixOverlay(lastCobrancas[Number(btn.dataset.cobIdx)]);
+      btn.onclick = () => { log("clique na cobrança idx", btn.dataset.cobIdx); openPixOverlay(lastCobrancas[Number(btn.dataset.cobIdx)]); };
     });
   }
 
   async function assinar(metodo) {
+    log("assinar: método =", metodo);
+    // Feedback imediato (latência real do backend é de segundos): desabilita os
+    // botões e troca o rótulo até a resposta chegar — a espera vira visível.
+    const btnPix = document.querySelector("#billing-pix");
+    const btnCartao = document.querySelector("#billing-cartao");
+    const labelPix = btnPix ? btnPix.textContent : "";
+    if (btnPix) { btnPix.disabled = true; btnPix.textContent = "Gerando cobrança…"; }
+    if (btnCartao) btnCartao.disabled = true;
     try {
       const res = await api.billingAssinar(metodo);
+      log("assinar: resposta da API —", res);
       if (metodo === "cartao" && res.checkoutUrl) {
         globalThis.location.href = res.checkoutUrl;
         return;
@@ -109,7 +209,8 @@ export function createBillingView({ api, showToast }) {
           walletButtonUrl: res.walletButtonUrl || null,
           dueDate: res.dueDate,
           value: res.value,
-          status: "PENDING"
+          status: "PENDING",
+          billingType: "PIX"
         });
         await render();
         return;
@@ -117,7 +218,11 @@ export function createBillingView({ api, showToast }) {
       showToast("Assinatura criada.");
       await render();
     } catch (e) {
+      logErr("assinar: FALHOU —", { status: e && e.status, code: e && e.code, message: e && e.message });
       showToast(e.message, true);
+    } finally {
+      if (btnPix) { btnPix.disabled = false; btnPix.textContent = labelPix; }
+      if (btnCartao) btnCartao.disabled = false;
     }
   }
 
@@ -133,6 +238,7 @@ export function createBillingView({ api, showToast }) {
       renderBanner(status);
       renderPanel(status, cobr.cobrancas || []);
     } catch (e) {
+      logErr("render: falha ao carregar billing —", { status: e && e.status, code: e && e.code, message: e && e.message });
       panel.textContent = "Não foi possível carregar a assinatura.";
     }
   }
@@ -156,6 +262,18 @@ export function createBillingView({ api, showToast }) {
       document.querySelector("#pix-status-line").textContent = "Popup bloqueado — use o link abaixo.";
     }
   });
+  document.querySelector("#pix-copy-emv")?.addEventListener("click", async () => {
+    if (!pixQrPayload) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(pixQrPayload);
+      else throw new Error("sem clipboard");
+      showToast("Copia-e-cola copiado.");
+    } catch {
+      showToast("Não foi possível copiar o código.", true);
+    }
+  });
+  document.querySelector("#pix-refresh-qr")?.addEventListener("click", () => { log("clique em #pix-refresh-qr"); atualizarQr(); });
+  log("listeners do overlay Pix registrados (#pix-close, backdrop, Esc, #pix-open-asaas, #pix-copy-emv, #pix-refresh-qr, #pix-copy-link)");
   document.querySelector("#pix-copy-link")?.addEventListener("click", async () => {
     if (!pixAtual || !pixAtual.invoiceUrl) return;
     try {

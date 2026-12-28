@@ -31,6 +31,8 @@ const envSchema = z.object({
   BILLING_DIAS_TOLERANCIA: z.coerce.number().int().nonnegative().default(3),
   BILLING_JUROS_MENSAL: z.coerce.number().nonnegative().default(1),
   BILLING_MULTA_ATRASO: z.coerce.number().nonnegative().default(2),
+  BILLING_JUROS_TETO_DIAS: z.coerce.number().int().nonnegative().default(29),
+  BILLING_CANCELAMENTO_DIAS: z.coerce.number().int().nonnegative().default(30),
   BILLING_GATE_ENABLED: z.string().default("true").transform((s) => s.trim().toLowerCase() !== "false"),
   ONBOARDING_RATE_MAX: z.coerce.number().int().positive().default(10)
 });
@@ -114,6 +116,8 @@ export function loadConfig(env = process.env) {
       diasTolerancia: cfg.BILLING_DIAS_TOLERANCIA,
       jurosMensal: cfg.BILLING_JUROS_MENSAL,
       multaAtraso: cfg.BILLING_MULTA_ATRASO,
+      jurosTetoDias: cfg.BILLING_JUROS_TETO_DIAS,
+      cancelamentoDias: cfg.BILLING_CANCELAMENTO_DIAS,
       gateEnabled: cfg.BILLING_GATE_ENABLED,
       onboardingRateMax: cfg.ONBOARDING_RATE_MAX,
       // Guard de boot (B1.6/N-05): produção apontando para sandbox = erro visível, não fatal.

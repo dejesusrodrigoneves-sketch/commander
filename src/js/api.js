@@ -84,6 +84,7 @@ export function createApiClient(baseUrl, fetchImpl) {
     billingStatus: () => request("/api/billing/status"),
     billingAssinar: (metodo, cpfCnpj) => request("/api/billing/assinatura", { method: "POST", body: { metodo, cpfCnpj } }),
     billingCobrancas: () => request("/api/billing/cobrancas"),
+    billingPixQrCode: (paymentId) => request("/api/billing/pix-qrcode/" + encodeURIComponent(paymentId)),
     superadminIsentar: (id) => request("/api/superadmin/empresas/" + id + "/isentar", { method: "POST" }),
     superadminRetomar: (id) => request("/api/superadmin/empresas/" + id + "/retomar-cobranca", { method: "POST" }),
     superadminCancelar: (id) => request("/api/superadmin/empresas/" + id + "/cancelar-cobranca", { method: "POST" }),

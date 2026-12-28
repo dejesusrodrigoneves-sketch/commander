@@ -1,6 +1,7 @@
 // Rotas de empresas (onboarding e listagem por usuário logado).
 import { requireAuth } from '../auth/middleware.js';
 import { createAsaasClient } from '../billing/asaas.js';
+import { LGPD_POLICY_VERSION, validarWhatsapp } from '../domain/lgpd.js';
 
 export async function companiesRoutes(app) {
   // Rate limit explícito por IP para o onboarding público (spec §9.6, B1.4).
@@ -44,18 +45,30 @@ export async function companiesRoutes(app) {
           email: { type: 'string', format: 'email' },
           password: { type: 'string', minLength: 6 },
           nome: { type: 'string', minLength: 1, maxLength: 120 },
-          cpfCnpj: { type: 'string', minLength: 11, maxLength: 18 }
+          cpfCnpj: { type: 'string', minLength: 11, maxLength: 18 },
+          whatsapp: { type: 'string', minLength: 1, maxLength: 25 },
+          consentPrivacy: { type: 'boolean' },
+          consentMarketing: { type: 'boolean' }
         },
-        required: ['name', 'email', 'password', 'cpfCnpj'],
+        required: ['name', 'email', 'password', 'cpfCnpj', 'whatsapp', 'consentPrivacy'],
         additionalProperties: false
       }
     }
   }, async (req, reply) => {
     if (overOnboardingLimit(req, reply)) return;
-    const { name, email, password, nome, cpfCnpj } = req.body;
+    const { name, email, password, nome, cpfCnpj, whatsapp, consentPrivacy, consentMarketing } = req.body;
     const cpfDigits = String(cpfCnpj || "").replace(/\D/g, "");
     if (cpfDigits.length !== 11 && cpfDigits.length !== 14) {
       return reply.code(400).send({ error: { code: "cpf_cnpj_obrigatorio", message: "CPF/CNPJ obrigatorio (11 ou 14 digitos)" } });
+    }
+    // LGPD (spec §8): consentimento à Política de Privacidade é obrigatório; WhatsApp obrigatório e validado.
+    // Fail-fast antes de criar usuário no Supabase.
+    if (consentPrivacy !== true) {
+      return reply.code(400).send({ error: { code: "consentimento_necessario", message: "É necessário aceitar a Política de Privacidade para criar a conta." } });
+    }
+    const wa = validarWhatsapp(whatsapp);
+    if (!wa.ok) {
+      return reply.code(400).send({ error: { code: "whatsapp_invalido", message: "WhatsApp inválido. Use o formato +55 DDD número." } });
     }
 
     // Se autenticação estiver degradada, responde 503 com diagnóstico (padrão do app).
@@ -128,8 +141,8 @@ export async function companiesRoutes(app) {
       const trialDays = (app.config?.billing?.trialDays) || 14;
       const trialEndsAt = new Date(Date.now() + trialDays * 86400000).toISOString();
       const empRes = await client.query(
-        'INSERT INTO empresas (nome, billing_status, trial_ends_at, cobranca_valor, cpf_cnpj) VALUES ($1, \'trial\', $2, $3, $4) RETURNING id, nome, ativo, created_at, trial_ends_at',
-        [name, trialEndsAt, app.config?.billing?.valorMensal ?? null, cpfDigits]
+        'INSERT INTO empresas (nome, billing_status, trial_ends_at, cobranca_valor, cpf_cnpj, whatsapp, whatsapp_marketing_optin) VALUES ($1, \'trial\', $2, $3, $4, $5, $6) RETURNING id, nome, ativo, created_at, trial_ends_at',
+        [name, trialEndsAt, app.config?.billing?.valorMensal ?? null, cpfDigits, wa.e164, Boolean(consentMarketing)]
       );
       const empresa = empRes.rows[0];
 
@@ -153,6 +166,20 @@ export async function companiesRoutes(app) {
              role_na_empresa = EXCLUDED.role_na_empresa`,
         [userId, empresa.id, 'admin']
       );
+
+      // LGPD (spec §7/§8): registra o consentimento (prova de opt-in, art. 8º) na MESMA transação.
+      const consentIp = req.ip || null;
+      const consentUa = (req.headers && req.headers['user-agent']) ? req.headers['user-agent'] : null;
+      await client.query(
+        'INSERT INTO lgpd_consents (empresa_id, usuario_id, scope, policy_version, ip, user_agent) VALUES ($1, $2, $3, $4, $5, $6)',
+        [empresa.id, userId, 'privacy_policy', LGPD_POLICY_VERSION, consentIp, consentUa]
+      );
+      if (consentMarketing) {
+        await client.query(
+          'INSERT INTO lgpd_consents (empresa_id, usuario_id, scope, policy_version, ip, user_agent) VALUES ($1, $2, $3, $4, $5, $6)',
+          [empresa.id, userId, 'whatsapp_marketing', LGPD_POLICY_VERSION, consentIp, consentUa]
+        );
+      }
 
       await client.query('COMMIT');
 

@@ -12,6 +12,7 @@ function setup(status, cobrancas = []) {
   const api = {
     billingStatus: async () => status,
     billingCobrancas: async () => ({ cobrancas }),
+    billingPixQrCode: async () => ({ success: true, encodedImage: "data:image/png;base64,AA", payload: "0002", expirationDate: null }),
     billingAssinar: async (metodo) => {
       calls.assinar.push(metodo);
       return metodo === "pix"

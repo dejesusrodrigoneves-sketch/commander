@@ -135,5 +135,8 @@ Ver bloco "Billing / Asaas" no `.env.example`. Regras:
 `0012_billing_empresas.sql` (colunas de billing em `empresas` + CHECKs + índices únicos parciais) e
 `0013_billing_eventos.sql` (`billing_eventos`). Aplicadas no boot via `migrateAtBoot` (idempotente).
 
+### successUrl do checkout (cartão)
+O Asaas exige **URL absoluta** em `callback.successUrl`. A rota usa `FRONTEND_URL` (produção); sem essa env (dev local), o backend cai no **Origin do request** (`http://localhost:5173` no Vite). Sem nenhuma das duas, responde `502 checkout_sem_callback_base` com mensagem clara — nunca URL relativa.
+
 ### Multa/juros de Pix
 A API do Asaas rejeita `fine`/`interest` em subscriptions **PIX** (parse_error). Configure multa (2%) e juros (1%/mês) para Pix no **painel Asaas** (conta → configurações de cobrança por tipo). Cartão continua recebendo `fine`/`interest` via API (checkout recorrente).

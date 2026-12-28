@@ -33,7 +33,8 @@ export function normalizeRedisUrl(raw) {
 
 export function createRedisClient(url, options = {}) {
   if (client) return client;
-  client = options.client || new Redis(normalizeRedisUrl(url));
+  // keep-alive no socket: evita que o proxy Railway derrube conexões ociosas.
+  client = options.client || new Redis(normalizeRedisUrl(url), { keepAlive: 10000 });
   client.on('error', (err) => {
     clientReady = false;
     console.error('[redis] erro:', err.message);
@@ -109,9 +110,22 @@ export async function saveSession(sessionId, data, ttlSeconds) {
 export async function getSession(sessionId) {
   const redis = requireRedis();
   const key = 'sess:' + hashSessionId(sessionId);
-  const raw = await redis.get(key);
+  const metaKey = 'sess:meta:' + hashSessionId(sessionId);
+  let raw, meta;
+  // Latencia (plano pix-pagamento-api Task 1): 1 round-trip via pipeline quando o
+  // cliente suporta; fallback sequencial preserva mocks antigos.
+  if (typeof redis.pipeline === 'function') {
+    const results = await redis.pipeline().get(key).hgetall(metaKey).exec();
+    const [e1, r1] = results[0] || [];
+    const [e2, r2] = results[1] || [];
+    if (e1) throw e1;
+    if (e2) throw e2;
+    raw = r1; meta = r2;
+  } else {
+    raw = await redis.get(key);
+    meta = await redis.hgetall(metaKey);
+  }
   if (!raw) return null;
-  const meta = await redis.hgetall('sess:meta:' + hashSessionId(sessionId));
   if (!meta || !meta.expiresAt) return null;
   const now = Date.now();
   if (now >= Number(meta.expiresAt)) {
@@ -144,13 +158,21 @@ export async function deleteSession(sessionId) {
 export async function touchSession(sessionId, ttlSeconds) {
   const redis = requireRedis();
   const hash = hashSessionId(sessionId);
-  const exists = await redis.exists('sess:' + hash);
+  const key = 'sess:' + hash;
+  const metaKey = 'sess:meta:' + hash;
+  const exists = await redis.exists(key);
   if (exists === 0) return;
-  await redis.expire('sess:' + hash, ttlSeconds);
-  await redis.expire('sess:meta:' + hash, ttlSeconds);
   // getSession valida TAMBÉM meta.expiresAt — renovar só o TTL deixaria a sessão
   // morta na primeira hora. Os dois relógios avançam JUNTOS.
-  await redis.hset('sess:meta:' + hash, 'expiresAt', String(Date.now() + ttlSeconds * 1000));
+  const expiresAt = String(Date.now() + ttlSeconds * 1000);
+  if (typeof redis.pipeline === 'function') {
+    const results = await redis.pipeline().expire(key, ttlSeconds).expire(metaKey, ttlSeconds).hset(metaKey, 'expiresAt', expiresAt).exec();
+    for (const [e] of results) if (e) throw e;
+  } else {
+    await redis.expire(key, ttlSeconds);
+    await redis.expire(metaKey, ttlSeconds);
+    await redis.hset(metaKey, 'expiresAt', expiresAt);
+  }
 }
 
 // Revoga todas as sessões de um usuário (varredura sess:meta:* — volume pequeno).

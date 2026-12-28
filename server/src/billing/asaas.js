@@ -112,7 +112,7 @@ export function createAsaasClient({
           billingTypes: ["CREDIT_CARD"],
           chargeTypes: ["RECURRENT"],
           value,
-          items: [{ name: "Mensalidade Commander", description: description || "Assinatura Commander", value }],
+          items: [{ name: "Mensalidade Commander", description: description || "Assinatura Commander", quantity: 1, value }],
           subscription: { cycle: "MONTHLY" },
           callback: successUrl ? { successUrl, autoRedirect: true } : undefined
         }, "externalReference", externalReference), "interest", interest), "fine", fine)
@@ -125,6 +125,9 @@ export function createAsaasClient({
     listarCobrancasPorCustomer: (customerId) => request("GET", `/v3/payments?customer=${encodeURIComponent(customerId)}`, { isGet: true }),
     buscarPorExternalReference: (ref) => request("GET", `/v3/subscriptions?externalReference=${encodeURIComponent(ref)}`, { isGet: true }),
     buscarAssinatura: (id) => request("GET", `/v3/subscriptions/${id}`, { isGet: true }),
+    // spec pix-overlay §4.1: cobrança avulsa PIX + endpoint dedicado de QR (❓ n=1 produção).
+    buscarCobranca: (id) => request("GET", `/v3/payments/${encodeURIComponent(id)}`, { isGet: true }),
+    pixQrCode: (id) => request("GET", `/v3/payments/${encodeURIComponent(id)}/pixQrCode`, { isGet: true }),
     // Cobrança PIX avulsa (spec pix-avulsa §3.1): sem fine/interest (Asaas rejeita em PIX).
     criarCobrancaPixAvulsa: ({ customer, value, dueDate, externalReference, description }) =>
       withRetry(() => request("POST", "/v3/payments", {

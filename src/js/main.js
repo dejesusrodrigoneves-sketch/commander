@@ -15,6 +15,13 @@ import { createSuperadminView } from "./views/superadmin.js";
 import { createBillingView } from "./views/billing.js";
 
 const api = createApiClient(API_BASE_URL);
+
+// LGPD/I1: em produção o frontend é cross-origin do backend (Railway); aponta os links
+// da política para a origem do backend. Em dev (API_BASE_URL vazio) fica relativo (proxy Vite).
+for (const a of document.querySelectorAll("a.privacidade-link")) {
+  if (API_BASE_URL) a.href = API_BASE_URL + "/privacidade";
+}
+
 let currentView = "mesas";
 let currentUser = null;
 
@@ -191,10 +198,24 @@ qs("#login-form").addEventListener("submit", async event => {
   }
 });
 
+// Termo de atraso do cadastro servido por /billing/preco (spec v3 §4.22.6 / J5 / D13=a).
+// Em falha, mantém o texto estático (fallback) — não bloqueia o cadastro.
+async function carregarTermosCadastro() {
+  const el = qs("#reg-termos");
+  if (!el) return;
+  try {
+    const p = await api.billingPreco();
+    const partes = ["Teste grátis por " + (p.trialDias ?? 14) + " dias. Após o período, assinatura mensal."];
+    if (p.textoAtraso) partes.push(p.textoAtraso);
+    el.textContent = partes.join(" ");
+  } catch { /* fallback: texto estático */ }
+}
+
 qs("#btn-register-company").addEventListener("click", () => {
   document.querySelector("#view-login").hidden = true;
   document.querySelector("#view-register-company").hidden = false;
   document.querySelector("#view-register-company").classList.add("active");
+  carregarTermosCadastro();
 });
 
 qs("#btn-back-to-login").addEventListener("click", () => {
@@ -210,10 +231,20 @@ qs("#register-company-form").addEventListener("submit", async event => {
   const name = document.querySelector("#reg-name").value;
   const errorEl = document.querySelector("#reg-error");
   errorEl.hidden = true;
+  // LGPD (spec §8/§9): consentimento à Política de Privacidade é obrigatório.
+  const consentPrivacy = document.querySelector("#reg-consent-privacy").checked;
+  if (!consentPrivacy) {
+    errorEl.hidden = false;
+    errorEl.textContent = "Você precisa aceitar a Política de Privacidade para continuar.";
+    document.querySelector("#reg-consent-privacy").focus();
+    return;
+  }
+  const whatsapp = document.querySelector("#reg-whatsapp").value;
+  const consentMarketing = document.querySelector("#reg-consent-marketing").checked;
   try {
     await withLoading("createCompany", async () => {
       const cpfCnpj = document.querySelector("#reg-cpf-cnpj").value;
-      await auth.createCompany({ name, email, password, nome: name, cpfCnpj });
+      await auth.createCompany({ name, email, password, nome: name, cpfCnpj, whatsapp, consentPrivacy, consentMarketing });
       await auth.login(email, password);
       currentUser = await me();
       showAuthenticatedView();
