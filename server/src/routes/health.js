@@ -12,8 +12,24 @@ export async function healthRoutes(app) {
     if (db === "down") problems.push("banco indisponivel");
     if (migrationError) problems.push("migracoes falharam: " + (migrationError.code || "") + " " + migrationError.message);
     if (!authOk) problems.push(auth && auth.error ? auth.error : "autenticacao nao configurada");
+    // Backlog do outbox de notificações (spec v2 D10b): itens pending/failed que não
+    // podem ser enviados (sem RESEND_API_KEY ou attempts esgotados). Informacional —
+    // NUNCA degrada o health (login nunca bloqueia por notificação). Tabela ausente
+    // (migração não aplicada) ⇒ backlog null, sem problem.
+    let backlog = null;
+    if (app.pool) {
+      try {
+        const resendConfigured = Boolean(app.config && app.config.resendApiKey);
+        const r = await app.pool.query(
+          "select count(*)::int as n from notification_outbox where status in ('pending','failed') and (attempts >= 5" + (resendConfigured ? "" : " or true") + ")",
+          []
+        );
+        backlog = r.rows[0] ? r.rows[0].n : 0;
+      } catch { backlog = null; }
+    }
     return {
       db,
+      notify: { backlog },
       migrations: migrations ? { applied: migrations.applied || [], error: migrationError } : null,
       auth: {
         configured: authOk,
@@ -33,6 +49,7 @@ export async function healthRoutes(app) {
       db: s.db,
       auth: s.auth,
       migrations: s.migrations,
+      notify: s.notify,
       problems: s.problems,
       time: new Date().toISOString()
     };
@@ -46,6 +63,7 @@ export async function healthRoutes(app) {
       db: s.db,
       auth: s.auth,
       migrations: s.migrations,
+      notify: s.notify,
       problems: s.problems,
       time: new Date().toISOString()
     };

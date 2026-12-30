@@ -1,6 +1,50 @@
 // Painel do superadmin (spec sdd/2026-12-14-superadmin/spec.md v2).
 // Abas: Aprovações / Empresas / Auditoria. Ações privilegiadas auditadas no backend.
 import { escapeHTML } from "../utils/dom.js";
+import { formatBRL } from "../utils/money.js";
+
+// ===== Aba Assinaturas (plano 2026-12-28-superadmin-assinaturas) =====
+// Helpers puros + config dos 4 cards. Predicados cravados no plano:
+// total = todas · trial = status trial · inadimplentes = status inadimplente
+// · pagando em dia = ativa || isento_cobranca.
+const ROTULOS_BILLING = {
+  trial: "Trial", ativa: "Pagando em dia", isenta: "Isenta",
+  aguardando_pagamento: "Aguardando pgto", inadimplente: "Inadimplente", cancelada: "Cancelada"
+};
+
+function diasRestantesTrial(iso, agoraMs) {
+  if (!iso) return "—";
+  const n = Math.ceil((new Date(iso).getTime() - agoraMs) / 86400000);
+  return n <= 0 ? "expirado" : n + " dia(s)";
+}
+
+function diasDesde(iso, agoraMs) {
+  if (!iso) return "—";
+  return "há " + Math.max(0, Math.floor((agoraMs - new Date(iso).getTime()) / 86400000)) + " dia(s)";
+}
+
+function desdeData(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("pt-BR");
+}
+
+function fmtMensalidade(empresa) {
+  if (empresa.isento_cobranca || empresa.billing_status === "isenta") return "Isento";
+  return empresa.cobranca_valor == null ? "—" : formatBRL(empresa.cobranca_valor);
+}
+
+function badgeBilling(status) {
+  const rotulo = ROTULOS_BILLING[status];
+  if (!rotulo) return "—";
+  return '<span class="sup-bill-badge sup-bill-badge--' + escapeHTML(status) + '">' + rotulo + "</span>";
+}
+
+const CARDS_ASSINATURAS = [
+  { icone: "🏢", label: "Empresas cadastradas", caption: "no total na plataforma", acao: "Ver todas", modificador: "", ov: "sup-ov-total", conta: () => true },
+  { icone: "⏳", label: "Em trial", caption: "teste grátis · 14 dias", acao: "Ver trials", modificador: "sup-card--trial", ov: "sup-ov-trial", conta: (e) => e.billing_status === "trial" },
+  { icone: "🔴", label: "Inadimplentes", caption: "fora da tolerância (3 dias)", acao: "Ver detalhes", modificador: "sup-card--inadimplente", ov: "sup-ov-inadimplentes", conta: (e) => e.billing_status === "inadimplente" },
+  { icone: "🟢", label: "Pagando em dia", caption: "ativas + isentas", acao: "Ver lista", modificador: "sup-card--pagando", ov: "sup-ov-pagando", conta: (e) => e.billing_status === "ativa" || e.isento_cobranca === true }
+];
 
 export function createSuperadminView({ api, showToast }) {
   let alvoAtual = null;
@@ -14,6 +58,7 @@ export function createSuperadminView({ api, showToast }) {
       ]);
       renderPendentes(pend.pendentes || []);
       renderEmpresas(emp);
+      renderAssinaturas(emp);
       renderAuditoria(aud.auditoria || []);
     } catch (error) {
       showToast(error.message, true);
@@ -99,6 +144,77 @@ export function createSuperadminView({ api, showToast }) {
       tb.appendChild(tr);
     }
   }
+
+  // ----- Aba Assinaturas: render dos 4 cards + 4 overlays -----
+  function renderAssinaturas(data) {
+    const empresas = (data && data.empresas) || [];
+    const agora = Date.now();
+
+    document.querySelector("#sup-assin-cards").innerHTML = CARDS_ASSINATURAS.map((c) => {
+      const n = empresas.filter(c.conta).length;
+      return '<div class="sup-card ' + c.modificador + '">' +
+        '<div class="sup-card-top"><span class="sup-card-label">' + c.label + '</span><span class="sup-card-icon">' + c.icone + '</span></div>' +
+        '<div class="sup-card-value">' + n + '</div>' +
+        '<div class="sup-card-caption">' + c.caption + '</div>' +
+        '<button class="sup-card-action" type="button" data-sup-ov="' + c.ov + '">' + c.acao + ' →</button></div>';
+    }).join("");
+
+    const trials = empresas.filter((e) => e.billing_status === "trial");
+    const inad = empresas.filter((e) => e.billing_status === "inadimplente");
+    const pagando = empresas.filter((e) => e.billing_status === "ativa" || e.isento_cobranca === true);
+
+    document.querySelector("#sup-ov-total-body").innerHTML = empresas.length
+      ? empresas.map((e) => '<tr><td class="emp"><b>' + escapeHTML(e.nome) + '</b></td><td>' + badgeBilling(e.billing_status) + '</td><td class="num">' + desdeData(e.created_at) + '</td><td class="num">' + (e.usuarios ?? 0) + '</td></tr>').join("")
+      : '<tr><td colspan="4" class="sup-ov-empty">Nenhuma empresa cadastrada</td></tr>';
+
+    document.querySelector("#sup-ov-trial-body").innerHTML = trials.length
+      ? trials.map((e) => '<tr><td class="emp"><b>' + escapeHTML(e.nome) + '</b><small>cadastro ' + desdeData(e.created_at) + '</small></td><td class="num">' + desdeData(e.trial_ends_at) + '</td><td>' + diasRestantesTrial(e.trial_ends_at, agora) + '</td><td class="num">' + fmtMensalidade(e) + '</td></tr>').join("")
+      : '<tr><td colspan="4" class="sup-ov-empty">Nenhuma empresa em trial 🎉</td></tr>';
+
+    document.querySelector("#sup-ov-inadimplentes-body").innerHTML = inad.length
+      ? inad.map((e) => '<tr><td class="emp"><b>' + escapeHTML(e.nome) + '</b><small>' + (e.usuarios ?? 0) + ' usuário(s)</small></td><td class="num">' + escapeHTML(e.cpfCnpjMascarado ?? "***") + '</td><td class="num">' + fmtMensalidade(e) + '</td><td class="num">desde ' + desdeData(e.billing_updated_at) + '</td><td class="sup-atraso">' + diasDesde(e.billing_updated_at, agora) + '</td></tr>').join("")
+      : '<tr><td colspan="5" class="sup-ov-empty">Nenhuma inadimplência ✅</td></tr>';
+
+    document.querySelector("#sup-ov-pagando-body").innerHTML = pagando.length
+      ? pagando.map((e) => '<tr><td class="emp"><b>' + escapeHTML(e.nome) + '</b></td><td>' + badgeBilling(e.billing_status) + '</td><td class="num">' + fmtMensalidade(e) + '</td><td class="num">' + (e.usuarios ?? 0) + '</td></tr>').join("")
+      : '<tr><td colspan="4" class="sup-ov-empty">Nenhuma empresa pagando em dia</td></tr>';
+  }
+
+  // Wiring dos overlays: abrir por card, fechar por ×/backdrop/ESC, travar scroll.
+  const OV_ASSIN = ["sup-ov-total", "sup-ov-trial", "sup-ov-inadimplentes", "sup-ov-pagando"];
+  function abrirOvAssin(id) {
+    const ov = document.querySelector("#" + id);
+    if (!ov) return;
+    ov.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+  function fecharOvAssin(ov) {
+    ov.hidden = true;
+    document.body.style.overflow = "";
+  }
+  document.querySelector("#sup-assin-cards").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-sup-ov]");
+    if (btn) abrirOvAssin(btn.dataset.supOv);
+  });
+  for (const id of OV_ASSIN) {
+    const ov = document.querySelector("#" + id);
+    ov.addEventListener("click", (ev) => {
+      if (ev.target === ov || ev.target.closest(".sup-ov-fechar")) fecharOvAssin(ov);
+    });
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    for (const id of OV_ASSIN) {
+      const ov = document.querySelector("#" + id);
+      if (ov && !ov.hidden) fecharOvAssin(ov);
+    }
+  });
+  document.querySelector("#sup-ov-inad-gerenciar").addEventListener("click", () => {
+    fecharOvAssin(document.querySelector("#sup-ov-inadimplentes"));
+    const navEmp = document.querySelector("#nav-superadmin-empresas");
+    if (navEmp) navEmp.click(); // listener do main.js troca a aba
+  });
+  document.querySelector("#sup-assin-refresh").addEventListener("click", () => { refresh(); });
 
   function abrirModal(empresa) {
     alvoAtual = empresa;

@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Commander — MOCKUP · Aba Assinaturas (Superadmin)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    /* ===== Tokens idênticos ao src/styles/theme.css do sistema ===== */
+    :root {
+      --forest: #163300; --lime: #9fe870; --spruce: #054d28; --linen: #e2f6d5;
+      --fog: #e8ebe6; --paper: #ffffff; --charcoal: #454745; --obsidian: #0e0f0c;
+      --pebble: #868685; --slate: #6a6c6a; --alarm: #cb272f; --signal-blue: #0b4c72;
+      --amber: #b45309; /* PROPOSTA: novo token para "aguardando pagamento" */
+      --font: "Inter", ui-sans-serif, system-ui, sans-serif;
+      --radius: 14px; --radius-pill: 999px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); color: var(--charcoal); background: var(--paper); }
+
+    /* ===== Banner de mockup (não existe no sistema real) ===== */
+    .mockup-banner { background: var(--obsidian); color: var(--lime); text-align: center;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.6px; padding: 8px 16px; }
+
+    /* ===== Topbar (réplica do sistema) ===== */
+    .topbar { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: 1fr auto 1fr;
+      align-items: center; gap: 24px; min-height: 72px; padding: 16px 32px;
+      border-bottom: 1px solid var(--fog); background: rgba(255,255,255,0.95); backdrop-filter: blur(8px); }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--obsidian); }
+    .brand-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+      background: var(--forest); color: var(--lime); font-weight: 900; font-size: 20px; }
+    .brand strong { display: block; font-size: 15px; font-weight: 900; letter-spacing: 0.5px; color: var(--obsidian); }
+    .brand small { display: block; font-size: 10px; font-weight: 700; letter-spacing: 2px; color: var(--pebble); }
+    .main-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: center; }
+    .main-nav button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 18px;
+      border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--forest);
+      font-size: 13px; font-weight: 600; font-family: var(--font); cursor: pointer; white-space: nowrap; }
+    .main-nav button:hover { background: var(--linen); }
+    .main-nav button.active { background: var(--forest); color: var(--lime); }
+    .nav-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+    .nav-new { font-size: 9px; font-weight: 900; letter-spacing: 1px; background: var(--lime); color: var(--forest);
+      border-radius: var(--radius-pill); padding: 2px 7px; }
+    .usuario-logado { justify-self: end; display: flex; align-items: center; gap: 8px; font-size: 12px;
+      font-weight: 700; color: var(--forest); background: var(--forest); color: #fff; border: 1px dashed rgba(255,255,255,0.5);
+      border-radius: var(--radius-pill); padding: 8px 14px; }
+    .usuario-logado .role { background: var(--lime); color: var(--forest); border-radius: var(--radius-pill);
+      padding: 1px 8px; font-size: 10px; font-weight: 900; }
+
+    /* ===== Layout geral ===== */
+    main { max-width: 1280px; margin: 0 auto; padding: 40px 32px 80px; }
+    .screen { display: none; } .screen.active { display: block; }
+    .page-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
+    .eyebrow { margin: 0 0 10px; color: var(--slate); font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
+    .page-intro h1 { font-size: 40px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; color: var(--obsidian); }
+    .page-intro .sub { color: var(--slate); font-size: 14px; margin-top: 8px; }
+
+    /* ===== Cards de resumo (NOVO) ===== */
+    .billing-cards { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-bottom: 28px; }
+    .billing-card { position: relative; background: var(--paper); border: 1px solid var(--fog); border-radius: var(--radius);
+      padding: 22px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; transition: box-shadow .15s, transform .15s; }
+    .billing-card:hover { box-shadow: 0 8px 24px rgba(14,15,12,0.10); transform: translateY(-2px); }
+    .billing-card .bc-top { display: flex; align-items: center; justify-content: space-between; }
+    .billing-card .bc-label { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--slate); }
+    .billing-card .bc-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; }
+    .billing-card .bc-value { font-size: 44px; font-weight: 900; letter-spacing: -0.03em; color: var(--obsidian); line-height: 1; }
+    .billing-card .bc-caption { font-size: 12px; color: var(--pebble); font-weight: 600; }
+    .billing-card .bc-action { align-self: flex-start; margin-top: 4px; font-size: 12px; font-weight: 800;
+      border: 0; background: transparent; cursor: pointer; padding: 6px 0; font-family: var(--font); }
+    .billing-card.card-total .bc-icon { background: var(--fog); }
+    .billing-card.card-trial { border-top: 3px solid var(--signal-blue); }
+    .billing-card.card-trial .bc-icon { background: #e3eef5; }
+    .billing-card.card-trial .bc-action { color: var(--signal-blue); }
+    .billing-card.card-inadimplente { border-top: 3px solid var(--alarm); background: #fff8f8; }
+    .billing-card.card-inadimplente .bc-icon { background: #fde8e8; }
+    .billing-card.card-inadimplente .bc-value { color: var(--alarm); }
+    .billing-card.card-inadimplente .bc-action { color: var(--alarm); }
+    .billing-card.card-pagando { border-top: 3px solid var(--spruce); }
+    .billing-card.card-pagando .bc-icon { background: var(--linen); }
+    .billing-card.card-pagando .bc-action { color: var(--spruce); }
+
+    /* ===== Badges de status ===== */
+    .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px;
+      padding: 4px 12px; border-radius: var(--radius-pill); text-transform: uppercase; }
+    .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .badge-trial { background: #e3eef5; color: var(--signal-blue); }
+    .badge-ativa { background: var(--linen); color: var(--spruce); }
+    .badge-isenta { background: var(--fog); color: var(--slate); }
+    .badge-aguardando { background: #fdf0e3; color: var(--amber); }
+    .badge-inadimplente { background: #fde8e8; color: var(--alarm); }
+    .badge-cancelada { background: var(--fog); color: var(--pebble); }
+
+    /* ===== Painel/lista (réplica .panel-sup) ===== */
+    .panel-sup { background: var(--paper); border: 1px solid var(--fog); border-radius: var(--radius); overflow: hidden; }
+    .sup-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid #f0f2ef; flex-wrap: wrap; }
+    .sup-row:last-child { border-bottom: 0; }
+    .sup-who { flex: 1; min-width: 220px; }
+    .sup-who b { display: block; color: var(--obsidian); font-size: 14px; }
+    .sup-who small { color: #7a807b; font-size: 12px; }
+
+    /* ===== Botões ===== */
+    .btn { padding: 10px 16px; border: 1px solid transparent; border-radius: 9px; font-weight: 700; font-size: 13px;
+      font-family: var(--font); cursor: pointer; }
+    .btn-primary { border-color: var(--lime); background: var(--lime); color: var(--forest); }
+    .btn-outline { border-color: var(--forest); background: var(--paper); color: var(--forest); }
+    .btn-alarm { border-color: var(--alarm); background: var(--alarm); color: #fff; }
+
+    /* ===== Overlays (réplica do padrão .overlay do sistema) ===== */
+    .overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+      background: rgba(14,15,12,0.55); backdrop-filter: blur(3px); padding: 24px; }
+    .overlay[hidden] { display: none; }
+    .modal { width: min(760px, 100%); max-height: 85vh; overflow: auto; background: var(--paper);
+      border-radius: 18px; padding: 26px; box-shadow: 0 24px 64px rgba(14,15,12,0.35); }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 6px; }
+    .modal-header h2 { font-size: 20px; font-weight: 900; color: var(--obsidian); letter-spacing: -0.02em; }
+    .modal-header .close { border: 0; background: var(--fog); color: var(--charcoal); width: 34px; height: 34px;
+      border-radius: 50%; font-size: 18px; cursor: pointer; line-height: 1; }
+    .modal .m-sub { font-size: 13px; color: var(--slate); margin-bottom: 18px; }
+
+    /* ===== Tabela do overlay ===== */
+    .ov-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .ov-table th { text-align: left; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase;
+      color: var(--pebble); padding: 8px 10px; border-bottom: 2px solid var(--fog); }
+    .ov-table td { padding: 12px 10px; border-bottom: 1px solid #f0f2ef; vertical-align: middle; }
+    .ov-table tr:last-child td { border-bottom: 0; }
+    .ov-table .emp b { display: block; color: var(--obsidian); }
+    .ov-table .emp small { color: var(--pebble); }
+    .ov-table .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+    .ov-table .atraso { color: var(--alarm); font-weight: 800; }
+    .ov-empty { text-align: center; color: var(--pebble); padding: 32px 0; font-size: 14px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+    /* ===== Toast ===== */
+    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 90;
+      background: var(--obsidian); color: #fff; font-size: 13px; font-weight: 600; padding: 12px 20px;
+      border-radius: var(--radius-pill); box-shadow: 0 12px 32px rgba(14,15,12,0.35); }
+    #toast[hidden] { display: none; }
+
+    /* ===== Responsivo ===== */
+    @media (max-width: 980px) { .billing-cards { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) {
+      .billing-cards { grid-template-columns: 1fr; }
+      .topbar { grid-template-columns: 1fr; } .usuario-logado { justify-self: start; }
+      .page-intro h1 { font-size: 30px; }
+      .ov-table thead { display: none; } .ov-table td { display: block; border: 0; padding: 4px 10px; }
+      .ov-table tr { display: block; border-bottom: 1px solid var(--fog); padding: 10px 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="mockup-banner">🧪 MOCKUP NAVEGÁVEL — protótipo visual da nova aba «Assinaturas» do Superadmin · nenhum código do sistema foi alterado</div>
+
+  <header class="topbar">
+    <a class="brand" href="#">
+      <span class="brand-mark">C<span>.</span></span>
+      <span><strong>COMMANDER</strong><small>MEU BAR</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <button data-screen="pendentes">Contas pendentes</button>
+      <button data-screen="empresas">Empresas cadastradas</button>
+      <button data-screen="assinaturas" class="active"><span class="nav-dot"></span>Assinaturas <span class="nav-new">NOVA</span></button>
+      <button data-screen="logs">Logs</button>
+      <button class="btn btn-outline" style="margin-left:8px">Sair</button>
+    </nav>
+    <span class="usuario-logado">dejesusrodrigoneves@gmail.com <span class="role">SUPERADMIN</span></span>
+  </header>
+
+  <main>
+    <!-- ============ ABA: ASSINATURAS (NOVA) ============ -->
+    <section id="view-assinaturas" class="screen active">
+      <div class="page-intro">
+        <div>
+          <p class="eyebrow">ADMINISTRAÇÃO · COBRANÇA</p>
+          <h1>ASSINATURAS.</h1>
+          <p class="sub">Visão geral da cobrança das empresas da plataforma (dados do endpoint <code>GET /api/superadmin/empresas</code>)</p>
+        </div>
+        <button class="btn btn-outline" id="btn-refresh-mock">↻ Atualizar</button>
+      </div>
+
+      <!-- 4 cards de resumo -->
+      <div class="billing-cards" id="billing-cards">
+        <!-- preenchido via JS -->
+      </div>
+
+    </section>
+
+    <!-- ============ ABA: CONTAS PENDENTES (existente — simplificada no mockup) ============ -->
+    <section id="view-pendentes" class="screen">
+      <div class="page-intro"><div><p class="eyebrow">ADMINISTRAÇÃO</p><h1>CONTAS PENDENTES.</h1>
+        <p class="sub">Aprove ou rejeite os cadastros feitos pelo site</p></div></div>
+      <section class="panel-sup">
+        <div class="sup-row"><div class="sup-who"><b>maria.silva@example.com</b><small>Maria Silva · 26/12/2026 14:32</small></div><span class="badge badge-aguardando">PENDENTE</span><button class="btn btn-primary">Aprovar</button><button class="btn btn-outline">Rejeitar</button></div>
+        <div class="sup-row"><div class="sup-who"><b>carlos@emporiobar.com.br</b><small>Carlos Andrade · 27/12/2026 09:10</small></div><span class="badge badge-aguardando">PENDENTE</span><button class="btn btn-primary">Aprovar</button><button class="btn btn-outline">Rejeitar</button></div>
+      </section>
+    </section>
+
+    <!-- ============ ABA: EMPRESAS CADASTRADAS (existente — simplificada) ============ -->
+    <section id="view-empresas" class="screen">
+      <div class="page-intro"><div><p class="eyebrow">ADMINISTRAÇÃO</p><h1>EMPRESAS CADASTRADAS.</h1>
+        <p class="sub">Visão global das empresas do sistema (<span id="emp-count">14</span> no total)</p></div></div>
+      <section class="panel-sup" id="empresas-lista"></section>
+    </section>
+
+    <!-- ============ ABA: LOGS (existente — simplificada) ============ -->
+    <section id="view-logs" class="screen">
+      <div class="page-intro"><div><p class="eyebrow">ADMINISTRAÇÃO</p><h1>LOGS.</h1>
+        <p class="sub">Ações privilegiadas com resultado, IP e sistema</p></div></div>
+      <section class="panel-sup">
+        <div class="sup-row"><div class="sup-who"><b>isençar_cobranca · Bar do Comando</b><small>28/12/2026 10:02 · sucesso · 189.x.x.x</small></div></div>
+        <div class="sup-row"><div class="sup-who"><b>reset_senha_tentativa · maria@example.com</b><small>27/12/2026 18:44 · sucesso · 189.x.x.x</small></div></div>
+      </section>
+    </section>
+  </main>
+
+  <!-- ============ OVERLAYS (1 por card) ============ -->
+
+  <!-- Overlay: todas as empresas -->
+  <div class="overlay" id="ov-total" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ov-total-title">
+      <div class="modal-header"><h2 id="ov-total-title">🏢 Empresas cadastradas</h2><button class="close" aria-label="Fechar">×</button></div>
+      <p class="m-sub">Todas as empresas da plataforma, com a situação de cobrança atual.</p>
+      <table class="ov-table"><thead><tr><th>Empresa</th><th>Situação</th><th>Cadastro</th><th>Usuários</th></tr></thead><tbody id="ov-total-body"></tbody></table>
+      <div class="modal-actions"><button class="btn btn-outline" data-fechar>Fechar</button></div>
+    </div>
+  </div>
+
+  <!-- Overlay: empresas em trial -->
+  <div class="overlay" id="ov-trial" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ov-trial-title">
+      <div class="modal-header"><h2 id="ov-trial-title">⏳ Empresas em trial</h2><button class="close" aria-label="Fechar">×</button></div>
+      <p class="m-sub">Empresas no período de teste grátis (14 dias). Ao término, a cobrança inicia automaticamente via Asaas.</p>
+      <table class="ov-table"><thead><tr><th>Empresa</th><th>Trial termina em</th><th>Restam</th><th>Valor após trial</th></tr></thead><tbody id="ov-trial-body"></tbody></table>
+      <div class="modal-actions"><button class="btn btn-outline" data-fechar>Fechar</button></div>
+    </div>
+  </div>
+
+  <!-- Overlay: empresas inadimplentes -->
+  <div class="overlay" id="ov-inadimplentes" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ov-inad-title">
+      <div class="modal-header"><h2 id="ov-inad-title" style="color:var(--alarm)">🔴 Empresas inadimplentes</h2><button class="close" aria-label="Fechar">×</button></div>
+      <p class="m-sub">Cobranças vencidas além da tolerância (3 dias). A empresa fica com o sistema pausado (gate 402) até regularizar. Juros 1% a.m. + multa 2% (CDC).
+      <table class="ov-table"><thead><tr><th>Empresa</th><th>CNPJ</th><th>Valor</th><th>Vencimento</th><th>Atraso</th><th></th></tr></thead><tbody id="ov-inad-body"></tbody></table>
+      <div class="modal-actions"><button class="btn btn-outline" data-fechar>Fechar</button><button class="btn btn-alarm" id="ov-inad-cobrar">Cobrar todas (demo)</button></div>
+    </div>
+  </div>
+
+  <!-- Overlay: empresas pagando em dia -->
+  <div class="overlay" id="ov-pagando" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ov-pag-title">
+      <div class="modal-header"><h2 id="ov-pag-title" style="color:var(--spruce)">🟢 Empresas pagando em dia</h2><button class="close" aria-label="Fechar">×</button></div>
+      <p class="m-sub">Assinaturas ativas com pagamentos em dia + empresas isentas (parcerias/proprietário).</p>
+      <table class="ov-table"><thead><tr><th>Empresa</th><th>Situação</th><th>Mensalidade</th><th>Próx. cobrança</th></tr></thead><tbody id="ov-pag-body"></tbody></table>
+      <div class="modal-actions"><button class="btn btn-outline" data-fechar>Fechar</button></div>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+  <script>
+    // ===== DADOS MOCK (espelham o shape real de GET /api/superadmin/empresas) =====
+    const EMPRESAS = [
+      { nome: "Bar do Comando",        status: "isenta",               criado: "2026-11-02", usuarios: 2, valor: 0,      venc: null,       trialFim: null },
+      { nome: "Boteco da Praia",       status: "ativa",                criado: "2026-11-10", usuarios: 5, valor: 99.9,   venc: "2027-01-05", trialFim: null },
+      { nome: "Churrascaria Gaúcha",   status: "ativa",                criado: "2026-11-12", usuarios: 8, valor: 99.9,   venc: "2027-01-08", trialFim: null },
+      { nome: "Cantina Italiana",      status: "ativa",                criado: "2026-11-15", usuarios: 3, valor: 99.9,   venc: "2027-01-11", trialFim: null },
+      { nome: "Pub Central",           status: "ativa",                criado: "2026-11-20", usuarios: 4, valor: 99.9,   venc: "2027-01-14", trialFim: null },
+      { nome: "Casa do Vinho",         status: "isenta",               criado: "2026-11-22", usuarios: 2, valor: 0,      venc: null,       trialFim: null },
+      { nome: "Bar Aurora",            status: "ativa",                criado: "2026-11-25", usuarios: 6, valor: 99.9,   venc: "2027-01-18", trialFim: null },
+      { nome: "Estrela do Norte",      status: "aguardando_pagamento", criado: "2026-12-01", usuarios: 3, valor: 99.9,   venc: "2026-12-26", trialFim: null },
+      { nome: "Space Karaoke",         status: "cancelada",            criado: "2026-12-03", usuarios: 1, valor: 99.9,   venc: null,       trialFim: null },
+      { nome: "Balada Noir",           status: "inadimplente",         criado: "2026-12-05", usuarios: 4, valor: 99.9,   venc: "2026-12-05", trialFim: null },
+      { nome: "Tabacaria Central",     status: "inadimplente",         criado: "2026-12-08", usuarios: 2, valor: 99.9,   venc: "2026-12-10", trialFim: null },
+      { nome: "Bar do Zé",             status: "trial",                criado: "2026-12-19", usuarios: 2, valor: 99.9,   venc: null,       trialFim: "2027-01-02" },
+      { nome: "Empório da Cerveja",    status: "trial",                criado: "2026-12-25", usuarios: 3, valor: 99.9,   venc: null,       trialFim: "2027-01-08" },
+      { nome: "Sabor & Arte",          status: "trial",                criado: "2026-12-27", usuarios: 1, valor: 99.9,   venc: null,       trialFim: "2027-01-15" },
+    ];
+    const HOJE = new Date("2026-12-28T12:00:00-03:00"); // data do mockup
+    const STATUS_META = {
+      trial:                { label: "Trial",                cor: "var(--signal-blue)", badge: "badge-trial" },
+      ativa:                { label: "Pagando em dia",       cor: "var(--spruce)",      badge: "badge-ativa" },
+      isenta:               { label: "Isenta",               cor: "var(--pebble)",      badge: "badge-isenta" },
+      aguardando_pagamento: { label: "Aguardando pgto",      cor: "var(--amber)",       badge: "badge-aguardando" },
+      inadimplente:         { label: "Inadimplente",         cor: "var(--alarm)",       badge: "badge-inadimplente" },
+      cancelada:            { label: "Cancelada",            cor: "#b9bdb8",            badge: "badge-cancelada" },
+    };
+    const fmtData = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—";
+    const fmtMoney = (v) => v > 0 ? "R$ " + v.toFixed(2).replace(".", ",") : "Isento";
+    const diasEntre = (a, b) => Math.round((b - a) / 86400000);
+
+    // ===== Contadores (regras da spec) =====
+    const por = (s) => EMPRESAS.filter(e => e.status === s);
+    const total = EMPRESAS.length;
+    const trials = por("trial");
+    const inadimplentes = por("inadimplente");
+    const pagando = [...por("ativa"), ...por("isenta")];
+
+    // ===== Render dos 4 cards =====
+    const CARDS = [
+      { cls: "card-total", icon: "🏢", label: "Empresas cadastradas", valor: total, caption: "no total na plataforma", acao: "Ver todas", overlay: "ov-total" },
+      { cls: "card-trial", icon: "⏳", label: "Em trial", valor: trials.length, caption: "teste grátis · 14 dias", acao: "Ver trials", overlay: "ov-trial" },
+      { cls: "card-inadimplente", icon: "🔴", label: "Inadimplentes", valor: inadimplentes.length, caption: "fora da tolerância (3 dias)", acao: "Ver detalhes", overlay: "ov-inadimplentes" },
+      { cls: "card-pagando", icon: "🟢", label: "Pagando em dia", valor: pagando.length, caption: "ativas + isentas", acao: "Ver lista", overlay: "ov-pagando" },
+    ];
+    document.getElementById("billing-cards").innerHTML = CARDS.map(c =>
+      '<div class="billing-card ' + c.cls + '" data-overlay="' + c.overlay + '">' +
+        '<div class="bc-top"><span class="bc-label">' + c.label + '</span><span class="bc-icon">' + c.icon + '</span></div>' +
+        '<div class="bc-value">' + c.valor + '</div><div class="bc-caption">' + c.caption + '</div>' +
+        '<button class="bc-action">' + c.acao + ' →</button></div>').join("");
+
+    // ===== Conteúdo dos overlays =====
+    // total
+    document.getElementById("ov-total-body").innerHTML = EMPRESAS.map(e =>
+      '<tr><td class="emp"><b>' + e.nome + '</b></td><td><span class="badge ' + STATUS_META[e.status].badge + '">' + STATUS_META[e.status].label + '</span></td><td class="num">' + fmtData(e.criado) + '</td><td class="num">' + e.usuarios + '</td></tr>').join("");
+    // trial
+    document.getElementById("ov-trial-body").innerHTML = trials.map(e => {
+      const restam = diasEntre(HOJE, new Date(e.trialFim + "T12:00:00-03:00"));
+      return '<tr><td class="emp"><b>' + e.nome + '</b><small>cadastro ' + fmtData(e.criado) + '</small></td><td class="num">' + fmtData(e.trialFim) + '</td><td><span class="badge badge-trial">' + restam + ' dia(s)</span></td><td class="num">' + fmtMoney(e.valor) + '/mês</td></tr>';
+    }).join("") || '<tr><td colspan="4" class="ov-empty">Nenhuma empresa em trial 🎉</td></tr>';
+    // inadimplentes
+    document.getElementById("ov-inad-body").innerHTML = inadimplentes.map(e => {
+      const atraso = diasEntre(new Date(e.venc + "T12:00:00-03:00"), HOJE);
+      return '<tr><td class="emp"><b>' + e.nome + '</b><small>' + e.usuarios + ' usuário(s)</small></td><td class="num">12.345.678/0001-' + (e.nome.length % 90 + 10) + '</td><td class="num">' + fmtMoney(e.valor) + '</td><td class="num">' + fmtData(e.venc) + '</td><td class="atraso">' + atraso + ' dias</td><td><button class="btn btn-outline" style="padding:6px 10px;font-size:11px" data-demo="Lembrar ' + e.nome + ' (demo)">Cobrar</button></td></tr>';
+    }).join("") || '<tr><td colspan="6" class="ov-empty">Nenhuma inadimplência ✅</td></tr>';
+    // pagando em dia
+    document.getElementById("ov-pag-body").innerHTML = pagando.map(e =>
+      '<tr><td class="emp"><b>' + e.nome + '</b></td><td><span class="badge ' + STATUS_META[e.status].badge + '">' + STATUS_META[e.status].label + '</span></td><td class="num">' + fmtMoney(e.valor) + '</td><td class="num">' + (e.venc ? fmtData(e.venc) : "—") + '</td></tr>').join("");
+
+    // ===== Aba Empresas (resumo) =====
+    document.getElementById("empresas-lista").innerHTML = EMPRESAS.map(e =>
+      '<div class="sup-row"><div class="sup-who"><b>' + e.nome + '</b><small>criada em ' + fmtData(e.criado) + ' · ' + e.usuarios + ' usuário(s)</small></div><span class="badge ' + STATUS_META[e.status].badge + '">' + STATUS_META[e.status].label + '</span></div>').join("");
+
+    // ===== Navegação entre abas =====
+    const navBtns = document.querySelectorAll(".main-nav button[data-screen]");
+    function goto(screen) {
+      navBtns.forEach(b => b.classList.toggle("active", b.dataset.screen === screen));
+      document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === "view-" + screen));
+      window.scrollTo({ top: 0 });
+    }
+    navBtns.forEach(b => b.addEventListener("click", () => goto(b.dataset.screen)));
+    document.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click", () => goto(b.dataset.goto)));
+
+    // ===== Overlays: abrir/fechar =====
+    function abrir(id) { document.getElementById(id).hidden = false; document.body.style.overflow = "hidden"; }
+    function fechar(ov) { ov.hidden = true; document.body.style.overflow = ""; }
+    document.querySelectorAll("[data-overlay]").forEach(card => {
+      card.addEventListener("click", () => abrir(card.dataset.overlay));
+    });
+    document.querySelectorAll(".overlay").forEach(ov => {
+      ov.addEventListener("click", (ev) => { if (ev.target === ov || ev.target.closest("[data-fechar],.close")) fechar(ov); });
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") document.querySelectorAll(".overlay:not([hidden])").forEach(fechar);
+    });
+
+    // ===== Toast demo =====
+    let toastT = null;
+    function toast(msg) {
+      const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false;
+      clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600);
+    }
+    document.addEventListener("click", (ev) => {
+      const demo = ev.target.closest("[data-demo]");
+      if (demo) { toast(demo.dataset.demo); return; }
+      if (ev.target.id === "ov-inad-cobrar") toast("Demo: dispararia lembrete de cobrança via Asaas para " + inadimplentes.length + " empresa(s)");
+      if (ev.target.id === "btn-refresh-mock") toast("Demo: recarregaria GET /api/superadmin/empresas");
+    });
+  </script>
+</body>
+</html>

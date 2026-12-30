@@ -1,0 +1,14 @@
+# public/_headers — Cloudflare Pages (spec v2 §9/D28).
+# Referrer-Policy: no-referrer — o token de incidente viaja em FRAGMENT (#seguranca/incident?t=);
+# fragment não vai ao servidor nem ao Referer; esta policy garante que NENHUM path vaze via Referer.
+/*
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# 'unsafe-inline' em script/style é concessão TRANSITÓRIA: index.html hoje tem <script> inline.
+# Tightener futuro: mover inline para arquivo e remover (spec §9).
+# img-src data: — QR TOTP chega como data-URI do BFF (segredo nunca sai do backend em claro).
+# connect-src https: — BFF cross-origin (Railway) em produção; 'self' em dev (proxy Vite).

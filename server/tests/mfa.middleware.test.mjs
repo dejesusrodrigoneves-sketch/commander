@@ -92,11 +92,11 @@ test("admin com mfaVerified=false recebe 403 mfa_required (fix do no-op)", async
   await app.close();
 });
 
-test("funcionário recebe 403 forbidden no mfa/enable (role check)", async () => {
+test("funcionário pode habilitar MFA (spec não exige admin-only)", async () => {
   const app = await makeApp();
   const sess = await sessionFor({ userId: "fun", role: "funcionario", mfaVerified: true });
   const res = await app.inject({ method: "POST", url: "/api/auth/mfa/enable", ...cookie(sess) });
-  assert.equal(res.statusCode, 403, res.body);
-  assert.equal(res.json().error.code, "forbidden");
+  assert.equal(res.statusCode, 200, res.body);
+  assert.ok(res.json().secret, "deve retornar secret");
   await app.close();
 });

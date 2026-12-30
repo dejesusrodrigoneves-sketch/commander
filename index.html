@@ -22,8 +22,10 @@
       <button id="nav-produtos" data-screen="produtos">Produtos</button>
       <button id="nav-caixa" data-screen="caixa">Caixa</button>
       <button id="nav-billing" data-screen="billing">Assinatura</button>
+      <button id="nav-seguranca" data-screen="seguranca">Segurança</button>
       <button id="nav-superadmin-pendentes" data-screen="pendentes" hidden>Contas pendentes</button>
       <button id="nav-superadmin-empresas" data-screen="empresas" hidden>Empresas cadastradas</button>
+      <button id="nav-superadmin-assinaturas" data-screen="assinaturas" hidden>Assinaturas</button>
       <button id="nav-superadmin-logs" data-screen="logs" hidden>Logs</button>
       <button id="btn-logout" class="btn btn-outline">Sair</button>
     </nav>
@@ -153,6 +155,18 @@
       </section>
     </section>
 
+    <section id="view-superadmin-assinaturas" class="screen" hidden>
+      <div class="page-intro compact">
+        <div>
+          <p class="eyebrow">ADMINISTRAÇÃO · COBRANÇA</p>
+          <h1>ASSINATURAS.</h1>
+          <p class="sub">Visão geral da cobrança das empresas da plataforma</p>
+        </div>
+        <button class="btn btn-outline" id="sup-assin-refresh" type="button">↻ Atualizar</button>
+      </div>
+      <div id="sup-assin-cards" class="sup-cards"></div>
+    </section>
+
     <section id="view-superadmin-logs" class="screen" hidden>
       <div class="page-intro compact">
         <div>
@@ -191,6 +205,16 @@
             </div>
             <button class="btn btn-primary" type="submit">Entrar</button>
             <p class="login-help" id="login-error" hidden></p>
+          </form>
+          <form id="login-2fa-form" class="login-form" hidden>
+            <div class="field">
+              <label for="login-2fa-code">Código 2FA</label>
+              <input id="login-2fa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="000000 ou XXXXX-XXXXX">
+            </div>
+            <button class="btn btn-primary" type="submit">Verificar</button>
+            <button class="btn btn-outline" type="button" id="btn-2fa-back">Voltar</button>
+            <p class="login-help" id="login-2fa-error" hidden></p>
+            <p class="login-note">Sem o autenticador? Use um <strong>código de recuperação</strong> (formato XXXXX-XXXXX) no mesmo campo.</p>
           </form>
           <p class="login-note">Não tem uma empresa? <button class="btn btn-outline" id="btn-register-company" type="button">Criar minha empresa</button></p>
           <p class="login-note" style="margin-top:12px"><a class="privacidade-link" href="/privacidade" target="_blank" rel="noopener" style="color:var(--lime)">Política de Privacidade</a></p>
@@ -257,6 +281,70 @@
         </div>
       </div>
       <div id="billing-panel" class="billing-panel"></div>
+    </section>
+
+    <section id="view-seguranca" class="screen" hidden>
+      <div class="page-intro">
+        <div>
+          <p class="eyebrow">CONTA</p>
+          <h1>SEGURANÇA.</h1>
+        </div>
+      </div>
+      <section class="content-section" id="seg-2fa-section">
+        <h2>Autenticação de dois fatores (2FA)</h2>
+        <p id="seg-2fa-status">Carregando…</p>
+        <div id="seg-2fa-setup" hidden>
+          <p>Escaneie o QR com o Google Authenticator (ou outro app TOTP):</p>
+          <img id="seg-2fa-qr" alt="QR Code 2FA" width="200" height="200" hidden>
+          <p id="seg-2fa-manual-wrap" hidden>Segredo (entrada manual): <code id="seg-2fa-secret"></code></p>
+          <div class="field">
+            <label for="seg-2fa-confirm">Código de 6 dígitos do app</label>
+            <input id="seg-2fa-confirm" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+          </div>
+          <button class="btn btn-primary" type="button" id="btn-seg-2fa-confirm">Ativar 2FA</button>
+          <button class="btn btn-outline" type="button" id="btn-seg-2fa-cancel">Cancelar</button>
+        </div>
+        <div id="seg-2fa-actions">
+          <button class="btn btn-primary" type="button" id="btn-seg-2fa-enable">Ativar 2FA</button>
+          <button class="btn btn-outline" type="button" id="btn-seg-2fa-disable" hidden>Desativar 2FA</button>
+          <button class="btn btn-outline" type="button" id="btn-seg-recovery-regen" hidden>Gerar novos códigos de recuperação</button>
+        </div>
+        <div id="seg-recovery" hidden>
+          <h3>Códigos de recuperação</h3>
+          <p>Guarde agora — não serão mostrados de novo. Cada código use uma única vez.</p>
+          <pre id="seg-recovery-codes"></pre>
+        </div>
+      </section>
+      <section class="content-section" id="seg-devices-section">
+        <h2>Dispositivos confiáveis</h2>
+        <p class="pix-note">Dispositivos que dispensam 2FA por 24h após validação TOTP.</p>
+        <div id="seg-devices"></div>
+        <button class="btn btn-outline" type="button" id="btn-seg-revoke-all">Revogar todos os dispositivos</button>
+      </section>
+      <section class="content-section" id="seg-acessos-section">
+        <h2>Histórico de acessos</h2>
+        <div id="seg-access-events"></div>
+      </section>
+    </section>
+
+    <section id="view-incidente" class="screen" hidden>
+      <div class="page-intro">
+        <div>
+          <p class="eyebrow">SEGURANÇA</p>
+          <h1>ACESSO DESCONHECIDO.</h1>
+        </div>
+      </div>
+      <section class="hero-panel" aria-label="Proteger conta">
+        <div class="hero-copy">
+          <p id="incidente-resumo">Verificando acesso…</p>
+          <div id="incidente-acoes" hidden>
+            <button class="btn btn-primary" type="button" id="btn-incident-terminate">Encerrar todas as sessões</button>
+            <button class="btn btn-outline" type="button" id="btn-incident-reset">Redefinir minha senha</button>
+            <button class="btn btn-outline" type="button" id="btn-incident-block">Bloquear minha conta</button>
+          </div>
+          <p class="login-help" id="incidente-msg" hidden></p>
+        </div>
+      </section>
     </section>
 
     <div id="pix-overlay" class="pix-overlay" hidden>
@@ -425,6 +513,75 @@
         <button type="submit" class="btn btn-primary" id="sup-senha-ok">Redefinir</button>
       </div>
     </form>
+  </div>
+
+  <div id="sup-ov-total" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sup-ov-total-title">
+      <div class="modal-header">
+        <h2 id="sup-ov-total-title">🏢 Empresas cadastradas</h2>
+        <button type="button" id="sup-ov-total-close" class="close sup-ov-fechar" aria-label="Fechar">×</button>
+      </div>
+      <p class="sup-note">Todas as empresas da plataforma, com a situação de cobrança atual.</p>
+      <table class="sup-ov-table">
+        <thead><tr><th>Empresa</th><th>Situação</th><th>Cadastro</th><th>Usuários</th></tr></thead>
+        <tbody id="sup-ov-total-body"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline sup-ov-fechar">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sup-ov-trial" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sup-ov-trial-title">
+      <div class="modal-header">
+        <h2 id="sup-ov-trial-title">⏳ Empresas em trial</h2>
+        <button type="button" id="sup-ov-trial-close" class="close sup-ov-fechar" aria-label="Fechar">×</button>
+      </div>
+      <p class="sup-note">Período de teste grátis (14 dias). Ao término, a cobrança inicia automaticamente via Asaas.</p>
+      <table class="sup-ov-table">
+        <thead><tr><th>Empresa</th><th>Trial termina em</th><th>Restam</th><th>Valor após trial</th></tr></thead>
+        <tbody id="sup-ov-trial-body"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline sup-ov-fechar">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sup-ov-inadimplentes" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sup-ov-inadimplentes-title">
+      <div class="modal-header">
+        <h2 id="sup-ov-inadimplentes-title" style="color:var(--alarm)">🔴 Empresas inadimplentes</h2>
+        <button type="button" id="sup-ov-inadimplentes-close" class="close sup-ov-fechar" aria-label="Fechar">×</button>
+      </div>
+      <p class="sup-note">Cobranças vencidas além da tolerância. A empresa fica com o sistema pausado (gate 402) até regularizar. Juros 1% a.m. + multa 2% (CDC).</p>
+      <table class="sup-ov-table">
+        <thead><tr><th>Empresa</th><th>CPF/CNPJ</th><th>Mensalidade</th><th>Inadimplente desde</th><th>Atraso</th></tr></thead>
+        <tbody id="sup-ov-inadimplentes-body"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline sup-ov-fechar">Fechar</button>
+        <button type="button" class="btn btn-primary" id="sup-ov-inad-gerenciar">Gerenciar na aba Empresas →</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sup-ov-pagando" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sup-ov-pagando-title">
+      <div class="modal-header">
+        <h2 id="sup-ov-pagando-title" style="color:var(--spruce)">🟢 Empresas pagando em dia</h2>
+        <button type="button" id="sup-ov-pagando-close" class="close sup-ov-fechar" aria-label="Fechar">×</button>
+      </div>
+      <p class="sup-note">Assinaturas ativas com pagamentos em dia + empresas isentas.</p>
+      <table class="sup-ov-table">
+        <thead><tr><th>Empresa</th><th>Situação</th><th>Mensalidade</th><th>Usuários</th></tr></thead>
+        <tbody id="sup-ov-pagando-body"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline sup-ov-fechar">Fechar</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" hidden></div>

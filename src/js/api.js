@@ -88,6 +88,20 @@ export function createApiClient(baseUrl, fetchImpl) {
     superadminIsentar: (id) => request("/api/superadmin/empresas/" + id + "/isentar", { method: "POST" }),
     superadminRetomar: (id) => request("/api/superadmin/empresas/" + id + "/retomar-cobranca", { method: "POST" }),
     superadminCancelar: (id) => request("/api/superadmin/empresas/" + id + "/cancelar-cobranca", { method: "POST" }),
+    // 2FA/segurança (spec v2 §5/§7 — Task 10). Token NUNCA vai no body das rotas de auth
+    // (cookies httpOnly); tokens de incidente vão no corpo POST (uso único, D14/D28).
+    mfaSetup: () => request("/api/auth/mfa/enable", { method: "POST" }),
+    mfaSetupConfirm: (code) => request("/api/auth/mfa/confirm", { method: "POST", body: { code } }),
+    mfaRecoveryRegenerate: () => request("/api/auth/mfa/regenerate", { method: "POST" }),
+    mfaDisable: () => request("/api/auth/mfa/disable", { method: "POST" }),
+    securityStatus: () => request("/api/security/status"),
+    securityDevices: () => request("/api/security/devices"),
+    renameDevice: (id, nome) => request("/api/security/devices/" + encodeURIComponent(id) + "/rename", { method: "POST", body: { nome } }),
+    revokeDevice: (id) => request("/api/security/devices/" + encodeURIComponent(id) + "/revoke", { method: "POST" }),
+    revokeAllDevices: () => request("/api/security/devices/revoke-all", { method: "POST" }),
+    accessEvents: (query) => request("/api/security/access-events" + (query && Object.keys(query).length ? "?" + new URLSearchParams(query) : "")),
+    incidentInfo: (token) => request("/api/security/incident?token=" + encodeURIComponent(token)),
+    incidentAction: (acao, token, extra) => request("/api/security/incident/" + acao, { method: "POST", body: Object.assign({ token }, extra || {}) }),
     importPreview: (payload) => request("/api/imports/legacy/preview", { method: "POST", body: payload }),
     importConfirm: (payload) => request("/api/imports/legacy/confirm", { method: "POST", body: payload })
   };

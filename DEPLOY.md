@@ -68,6 +68,8 @@ npm run dev --prefix server   # backend em http://localhost:3000 (precisa do .en
 ```
 `VITE_API_URL` unset em dev → fallback `http://localhost:3000` (ver `src/js/config.js`).
 
+> **Plugin Cloudflare no dev:** o `vite.config.js` só carrega o `@cloudflare/vite-plugin` no **build** (deploy Pages) ou com `CF_DEV=1` explícito. Motivo: o runtime `workerd` (binário nativo do plugin) executa instruções que CPUs sem AVX não suportam — no Celeron E3300 da máquina de dev ele crasha com `0xC000001D` e o miniflare derruba o Vite com `Error: write EOF` (fix 2026-12-28; contrato em `scripts/vite-config.test.mjs`). O dev não precisa do runtime CF: a API é externa (Railway/localhost) e o front é SPA estática. Em máquinas com AVX, `CF_DEV=1 npm run dev` reativa o runtime para simular o Pages localmente.
+
 
 ## Variáveis de ambiente — Autenticação e Segurança
 
@@ -140,3 +142,73 @@ O Asaas exige **URL absoluta** em `callback.successUrl`. A rota usa `FRONTEND_UR
 
 ### Multa/juros de Pix
 A API do Asaas rejeita `fine`/`interest` em subscriptions **PIX** (parse_error). Configure multa (2%) e juros (1%/mês) para Pix no **painel Asaas** (conta → configurações de cobrança por tipo). Cartão continua recebendo `fine`/`interest` via API (checkout recorrente).
+
+## Segurança / 2FA TOTP + Dispositivos + Alertas (spec v2)
+
+### Variáveis (Railway)
+Todas em `.env.example` (seção "Segurança / 2FA"). Defaults seguros: `TOTP_ENABLED=false`
+(fluxo atual intacto), `TOTP_MANDATORY_ROLES=superadmin`, `SECURITY_RETENTION_DAYS=365`,
+`TRUST_PROXY` ausente (XFF não confiado), `GEOIP_PROVIDER=ip-api`,
+`APP_DEFAULT_TIMEZONE=America/Sao_Paulo`. Na Railway, `TRUST_PROXY=1` (1 hop de proxy).
+
+### Migrações
+`0016_security_2fa.sql` (7 tabelas: totp_secrets, totp_recovery_codes, trusted_devices,
+access_events, notification_outbox, security_action_tokens, security_blocks) e
+`0017_outbox_next_attempt.sql` (backoff preciso do outbox). Aplicadas no boot via
+`migrateAtBoot` (idempotentes). Sem elas, as rotas de segurança degradam com erro visível —
+o login continua funcionando (o gate de bloqueio é fail-open com log).
+
+### Segredos e rotação
+- `ENCRYPTION_KEY` (64 hex): cifra tokens de sessão E segredos TOTP (AES-256-GCM).
+  Rotação: `getEncKey` é tolerante a troca em runtime (cache invalidado pela env) —
+  textos cifrados com a chave anterior continuam legíveis enquanto o processo mantém
+  apenas a chave nova em cache… na prática: rotacione fora de horário de pico e
+  espere as sessões expirarem (teto 24h). Segredos TOTP usam AAD `totp-secret:v1`
+  (`encryptWithAad`/`decryptWithAad`) — não colidem com tokens de sessão.
+- Segredo TOTP do usuário: gerado no servidor (`crypto.randomBytes(20)` → base32),
+  cifrado com AAD, nunca retornado em log nem gravado em claro. QR chega como data-URI;
+  sem a lib `qrcode` instalada, o front oferece entrada manual do segredo (fallback).
+- `SESSION_SECRET`: assinatura/identidade de sessão — rotacione igual ao ENCRYPTION_KEY.
+
+### Resend (alertas de segurança)
+1. Conta em resend.com → API Key (`RESEND_API_KEY`, prefixo `re_`).
+2. Domínio verificado (SPF/DKIM no DNS) → `RESEND_FROM_EMAIL=Commander <alertas@seudominio>`.
+   Dev sem domínio: `onboarding@resend.dev` (só entrega no e-mail da conta Resend).
+3. Sem key em produção: os alertas ACUMULAM no outbox (status pending/failed) e o
+   `GET /api/health` expõe `notify.backlog` — o login NUNCA bloqueia (D10b).
+4. Limites free: 100/dia, 3.000/mês. Retry com backoff 1m/5m/15m/1h/6h, máx 5 tentativas.
+5. Job: processa o outbox a cada 60s e faz purge LGPD (D17) a cada 24h — advisory lock
+   evita duplicidade entre instâncias.
+6. **Idempotência no envio:** cada alerta manda o header `Idempotency-Key: access-alert:<access_event_id>`
+   (doc Resend) — retry de rede não duplica o e-mail (a chave expira em 24h).
+7. **Webhook de entrega (delivered/bounce):** Resend → **Webhooks** → Create endpoint →
+   URL `https://SUA-API-RAILWAY/api/webhooks/resend` → marque `email.delivered`, `email.bounced`,
+   `email.failed`, `email.complained` (opcionais: `email.opened`, `email.clicked`) → copie o
+   **Signing Secret** (`whsec_...`) → `RESEND_WEBHOOK_SECRET=whsec_...` no `.env`/Railway → reinicie.
+   A rota verifica a assinatura Svix (HMAC-SHA256 do corpo BRUTO, tolerância 300s) e grava
+   `notify_delivered`/`notify_bounced`/... no `audit_log` (correlaciona `resend_id`→usuário).
+   **Fail-closed:** sem `RESEND_WEBHOOK_SECRET` a rota responde 503. Já é isenta do rate-limit
+   global (`allowList` de `/api/webhooks/`).
+8. **Smoke do webhook:** (a) local — `npx resend webhooks forward` (CLI) encaminha eventos reais;
+   ou (b) staging com URL pública; ou (c) simular com curl assinando o corpo (HMAC-SHA256 de
+   `<svix-id>.<svix-timestamp>.<body>` com o secret, header `svix-signature: v1,<base64>`).
+   Conferir: `audit_log` ganha `notify_delivered`/`notify_bounced` com o `resend_id`.
+9. **Smoke completo do alerta:** login de device novo (flag ON) → e-mail chega (Resend → Logs) →
+   `GET /api/health` → `notify.backlog` zera → `notification_outbox.status='sent'` + `resend_id` →
+   (com webhook) `audit_log` recebe `notify_delivered`/`notify_bounced`.
+
+### Cloudflare Pages — `_headers`
+`public/_headers` envia `Referrer-Policy: no-referrer` (o token de incidente viaja em
+fragment `#seguranca/incident?t=` — fragment não vai ao servidor nem ao Referer), CSP com
+`'unsafe-inline'` em script/style (concessão transitória: index.html tem script inline;
+tightener futuro = mover inline para arquivo) e `img-src data:` para o QR TOTP.
+
+### Smoke com flag on/off (obrigatório antes de ligar 2FA em produção)
+1. `TOTP_ENABLED=false` (default): login idêntico ao atual — sem estados, sem `td`, sem alertas.
+2. Ligar `TOTP_ENABLED=true` + redeploy: novo login exige TOTP (cookie `mfa_pending` 5min);
+   validar TOTP emite sessão + cookie `td` (24h); segundo login no mesmo browser não pede código.
+3. View Segurança: ativar 2FA (QR/segredo manual), confirmar, guardar recovery codes,
+   revogar dispositivo, ver histórico de acessos.
+4. Alerta: acessar de device novo → e-mail Resend com bloco "NÃO FOI VOCÊ?" → link de
+   incidente (fragment, 15min, uso único) → terminate/password-reset/block funcionando sem login.
+5. `npm run test:server` verde + `npm test` verde antes do deploy.

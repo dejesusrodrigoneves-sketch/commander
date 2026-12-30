@@ -306,7 +306,7 @@ export function createRepositories() {
         [id],
       ),
       empresas: (db) => db.query(
-        "select e.id, e.nome, e.created_at, e.billing_status, e.trial_ends_at, e.isento_cobranca, (e.asaas_subscription_id is not null) as tem_assinatura, e.cobranca_valor, e.cpf_cnpj, (select count(*) from usuarios u where u.empresa_id = e.id)::int as usuarios, (select count(*) from orders o where o.empresa_id = e.id and o.status = 'closed')::int as comandas_fechadas from empresas e order by e.created_at desc",
+        "select e.id, e.nome, e.created_at, e.billing_status, e.trial_ends_at, e.isento_cobranca, (e.asaas_subscription_id is not null) as tem_assinatura, e.cobranca_valor, e.billing_updated_at, e.cpf_cnpj, (select count(*) from usuarios u where u.empresa_id = e.id)::int as usuarios, (select count(*) from orders o where o.empresa_id = e.id and o.status = 'closed')::int as comandas_fechadas from empresas e order by e.created_at desc",
         [],
       ),
       // Billing (spec v2 §9.7): leitura + guards idempotentes/atômicos.

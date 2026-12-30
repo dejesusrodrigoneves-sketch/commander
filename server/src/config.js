@@ -34,7 +34,22 @@ const envSchema = z.object({
   BILLING_JUROS_TETO_DIAS: z.coerce.number().int().nonnegative().default(29),
   BILLING_CANCELAMENTO_DIAS: z.coerce.number().int().nonnegative().default(30),
   BILLING_GATE_ENABLED: z.string().default("true").transform((s) => s.trim().toLowerCase() !== "false"),
-  ONBOARDING_RATE_MAX: z.coerce.number().int().positive().default(10)
+  ONBOARDING_RATE_MAX: z.coerce.number().int().positive().default(10),
+  // 2FA/segurança (spec v2 §11) — PRECISAM estar no schema: zod REMOVE chaves
+  // não declaradas de parsed.data (bug latente: TOTP_ENABLED/TRUST_PROXY nunca
+  // eram lidos do env; testes só passavam sobrescrevendo cfg manualmente).
+  TOTP_ENABLED: z.string().optional(),
+  TOTP_MANDATORY_ROLES: z.string().optional(),
+  TOTP_ISSUER_NAME: z.string().optional(),
+  SECURITY_RETENTION_DAYS: z.coerce.number().int().positive().default(365),
+  // Infra (spec v2 §11)
+  TRUST_PROXY: z.string().optional(),
+  GEOIP_PROVIDER: z.string().optional(),
+  APP_DEFAULT_TIMEZONE: z.string().optional(),
+  // Resend (spec v2 §7/D10): opcionais — sem key, outbox acumula backlog (D10b), login nunca bloqueia.
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_FROM_EMAIL: z.string().optional(),
+  RESEND_WEBHOOK_SECRET: z.string().optional()
 });
 
 // Chaves de autenticacao que podem faltar sem impedir o boot.
@@ -107,6 +122,17 @@ export function loadConfig(env = process.env) {
     nodeEnv: cfg.NODE_ENV ?? null,
     sessionTtlSeconds: cfg.SESSION_TTL_SECONDS,
     sessionMaxAgeSeconds: cfg.SESSION_MAX_AGE_SECONDS,
+    totpEnabled: cfg.TOTP_ENABLED === "true",
+    totpMandatoryRoles: String(cfg.TOTP_MANDATORY_ROLES || "superadmin").split(",").map((s) => s.trim()).filter(Boolean),
+    totpIssuerName: cfg.TOTP_ISSUER_NAME || "Commander",
+    securityRetentionDays: Number(cfg.SECURITY_RETENTION_DAYS || 365),
+    // spec v2 §11: TRUST_PROXY aceita boolean ou número de hops (Fastify).
+    trustProxy: cfg.TRUST_PROXY === "true" ? true : cfg.TRUST_PROXY === "false" || cfg.TRUST_PROXY === undefined || cfg.TRUST_PROXY === "" ? false : Number(cfg.TRUST_PROXY),
+    geoipProvider: cfg.GEOIP_PROVIDER || "ip-api",
+    appDefaultTimezone: cfg.APP_DEFAULT_TIMEZONE || "America/Sao_Paulo",
+    resendApiKey: cfg.RESEND_API_KEY ?? null,
+    resendFromEmail: cfg.RESEND_FROM_EMAIL ?? null,
+    resendWebhookSecret: cfg.RESEND_WEBHOOK_SECRET ?? null,
     billing: {
       apiKey: cfg.ASAAS_API_KEY ?? null,
       baseUrl: cfg.ASAAS_BASE_URL ?? "https://api-sandbox.asaas.com",

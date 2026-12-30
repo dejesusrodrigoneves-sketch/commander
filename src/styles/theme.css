@@ -780,3 +780,53 @@ body.force-mobile .order-products { grid-template-columns: 1fr; }
 .consent-row small { display:block; color:#9fbf8a; font-size:11px; margin-top:3px; }
 .consent-row a { color:var(--lime); }
 
+
+/* ===== Aba Assinaturas (superadmin) — plano 2026-12-28-superadmin-assinaturas ===== */
+.sup-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.sup-card { position: relative; background: var(--paper); border: 1px solid var(--fog); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; gap: 10px; transition: box-shadow .15s, transform .15s; }
+.sup-card:hover { box-shadow: 0 8px 24px rgba(14,15,12,0.10); transform: translateY(-2px); }
+.sup-card-top { display: flex; align-items: center; justify-content: space-between; }
+.sup-card-label { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--slate); }
+.sup-card-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; background: var(--fog); }
+.sup-card-value { font-size: 44px; font-weight: 900; letter-spacing: -0.03em; color: var(--obsidian); line-height: 1; }
+.sup-card-caption { font-size: 12px; color: var(--pebble); font-weight: 600; }
+.sup-card-action { align-self: flex-start; margin-top: 4px; font-size: 12px; font-weight: 800; border: 0; background: transparent; cursor: pointer; padding: 6px 0; font-family: var(--font); color: var(--forest); }
+.sup-card--trial { border-top: 3px solid var(--signal-blue); }
+.sup-card--trial .sup-card-icon { background: #e3eef5; }
+.sup-card--trial .sup-card-action { color: var(--signal-blue); }
+.sup-card--inadimplente { border-top: 3px solid var(--alarm); background: #fff8f8; }
+.sup-card--inadimplente .sup-card-icon { background: #fde8e8; }
+.sup-card--inadimplente .sup-card-value { color: var(--alarm); }
+.sup-card--inadimplente .sup-card-action { color: var(--alarm); }
+.sup-card--pagando { border-top: 3px solid var(--spruce); }
+.sup-card--pagando .sup-card-icon { background: var(--linen); }
+.sup-card--pagando .sup-card-action { color: var(--spruce); }
+
+.sup-bill-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; padding: 4px 12px; border-radius: var(--radius-pill); text-transform: uppercase; }
+.sup-bill-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.sup-bill-badge--trial { background: #e3eef5; color: var(--signal-blue); }
+.sup-bill-badge--ativa { background: var(--linen); color: var(--spruce); }
+.sup-bill-badge--isenta { background: var(--fog); color: var(--slate); }
+.sup-bill-badge--aguardando_pagamento { background: #fdf0e3; color: #b45309; }
+.sup-bill-badge--inadimplente { background: #fde8e8; color: var(--alarm); }
+.sup-bill-badge--cancelada { background: var(--fog); color: var(--pebble); }
+
+.sup-ov-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sup-ov-table th { text-align: left; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--pebble); padding: 8px 10px; border-bottom: 2px solid var(--fog); }
+.sup-ov-table td { padding: 12px 10px; border-bottom: 1px solid #f0f2ef; vertical-align: middle; }
+.sup-ov-table tr:last-child td { border-bottom: 0; }
+.sup-ov-table .emp b { display: block; color: var(--obsidian); }
+.sup-ov-table .emp small { color: var(--pebble); }
+.sup-ov-table .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+.sup-atraso { color: var(--alarm); font-weight: 800; }
+.sup-ov-empty { text-align: center; color: var(--pebble); padding: 32px 0; }
+
+@media (max-width: 1024px) {
+  .sup-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .sup-card .sup-card-action { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  .sup-cards { grid-template-columns: 1fr; }
+}

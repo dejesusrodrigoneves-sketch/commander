@@ -3,18 +3,11 @@
 // - token timing-safe; sem token configurado => fail-closed 401;
 // - assinatura com lock FOR UPDATE + reconciliacao por externalReference (sem retry cego);
 // - checkout recorrente devolve o `link` do Asaas (CheckoutSessionResponseDTO.link).
-import crypto from "node:crypto";
 import rateLimit from "@fastify/rate-limit";
 import { requireAuth } from "../auth/middleware.js";
 import { createAsaasClient } from "../billing/asaas.js";
 import { processarEventoWebhook } from "../billing/events.js";
-
-function timingSafeEquals(a, b) {
-  const ba = Buffer.from(String(a || ""));
-  const bb = Buffer.from(String(b || ""));
-  if (ba.length === 0 || bb.length === 0 || ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
-}
+import { timingSafeEquals } from "../utils/timing.js";
 
 const addDays = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 

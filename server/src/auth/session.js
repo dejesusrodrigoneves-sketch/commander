@@ -75,6 +75,32 @@ export function decryptTokens(ciphertextB64) {
   return JSON.parse(decrypted.toString('utf8'));
 }
 
+// --- AES-256-GCM com AAD rotulado (spec v2 D2): segredo TOTP não colide com tokens de sessão ---
+export function encryptWithAad(plaintext, aad) {
+  const key = getEncKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from(aad, 'utf8'));
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return Buffer.concat([iv, authTag, encrypted]).toString('base64');
+}
+
+export function decryptWithAad(ciphertextB64, aad) {
+  const key = getEncKey();
+  const data = Buffer.from(ciphertextB64, 'base64');
+  if (data.length < 12 + 16 + 1) {
+    throw new Error('Ciphertext too short');
+  }
+  const iv = data.subarray(0, 12);
+  const authTag = data.subarray(12, 28);
+  const encrypted = data.subarray(28);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAAD(Buffer.from(aad, 'utf8'));
+  decipher.setAuthTag(authTag);
+  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+}
+
 // --- Dados da sessão armazenados no Redis ---
 export function makeSessionData(
   userId,

@@ -8,16 +8,18 @@ const LOADING_TEXTS = {
   createCompany: [
     'Validando dados...',
     'Criando empresa...',
-    'Configurando acesso...',
+    'Autenticando...',
     'Entrando...'
   ],
   editProduct: [
     'Salvando alteracoes...',
-    'Atualizando...'
+    'Atualizando...',
+    'Recarregando...'
   ],
   createProduct: [
-    'Validando dados...',
-    'Criando produto...'
+    'Salvando alteracoes...',
+    'Criando produto...',
+    'Atualizando...'
   ],
   default: ['Processando...', 'Finalizando...']
 };
@@ -42,6 +44,12 @@ function createLoadingOverlay() {
 }
 
 export function showLoading(operation = 'default', customText = null) {
+  // Guard de nó órfão: o cache de módulo pode apontar para um overlay de um documento
+  // anterior (jsdom nos testes; SPA que recrie o body). ownerDocument divergente ou nó
+  // desconectado ⇒ recria no documento atual em vez de estourar em null.
+  if (loadingOverlay && (loadingOverlay.ownerDocument !== document || !loadingOverlay.isConnected)) {
+    loadingOverlay = null;
+  }
   if (!loadingOverlay) {
     loadingOverlay = document.getElementById('app-loading-overlay');
     if (!loadingOverlay) {
@@ -55,9 +63,11 @@ export function showLoading(operation = 'default', customText = null) {
   let idx = 0;
 
   // Texto inicial
-  textEl.textContent = customText || texts[0];
-  textEl.classList.remove('fade-out');
-  textEl.classList.add('fade-in');
+  if (textEl) {
+    textEl.textContent = customText || texts[0];
+    textEl.classList.remove('fade-out');
+    textEl.classList.add('fade-in');
+  }
 
   loadingOverlay.hidden = false;
 
@@ -66,9 +76,11 @@ export function showLoading(operation = 'default', customText = null) {
   if (texts.length > 1) {
     textCycleInterval = setInterval(() => {
       idx = (idx + 1) % texts.length;
+      if (!textEl) return; // documento pode ter sido descartado no meio do ciclo
       textEl.classList.remove('fade-in');
       textEl.classList.add('fade-out');
       setTimeout(() => {
+        if (!textEl) return;
         textEl.textContent = texts[idx];
         textEl.classList.remove('fade-out');
         textEl.classList.add('fade-in');

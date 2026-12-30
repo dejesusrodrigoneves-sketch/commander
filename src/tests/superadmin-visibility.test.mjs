@@ -34,7 +34,21 @@ test("aplica empresas: troca a aba ativa corretamente", () => {
   assert.equal(doc.querySelector("#view-superadmin-logs").hidden, true);
 });
 
-test("nav: 3 botões visíveis, só o ativo com .active", () => {
+test("aplica assinaturas: seção e botão ativos, demais ocultos", () => {
+  const { doc } = loadDoc();
+  applySuperadminVisibility(doc, "assinaturas");
+  const ass = doc.querySelector("#view-superadmin-assinaturas");
+  assert.equal(ass.hidden, false);
+  assert.ok(ass.classList.contains("active"), "seção ativa precisa de .active (display:block)");
+  assert.equal(doc.querySelector("#view-superadmin-pendentes").hidden, true);
+  assert.equal(doc.querySelector("#view-superadmin-empresas").hidden, true);
+  assert.equal(doc.querySelector("#view-superadmin-logs").hidden, true);
+  const btn = doc.querySelector("#nav-superadmin-assinaturas");
+  assert.equal(btn.hidden, false);
+  assert.ok(btn.classList.contains("active"));
+});
+
+test("nav: 4 botões visíveis, só o ativo com .active", () => {
   const { doc } = loadDoc();
   applySuperadminVisibility(doc, "logs");
   for (const nome of SUPERADMIN_ABAS) {
@@ -44,7 +58,7 @@ test("nav: 3 botões visíveis, só o ativo com .active", () => {
   }
 });
 
-test("SUPERADMIN_ABAS cobre as 3 seções do index.html", () => {
+test("SUPERADMIN_ABAS cobre as 4 seções do index.html", () => {
   const html = fs.readFileSync("index.html", "utf8");
   for (const nome of SUPERADMIN_ABAS) {
     assert.ok(html.includes('id="view-superadmin-' + nome + '"'), "view ausente: " + nome);

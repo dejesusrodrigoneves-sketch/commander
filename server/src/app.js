@@ -16,12 +16,14 @@ import { companiesRoutes } from "./routes/companies.js";
 import { superadminRoutes } from "./routes/superadmin.js";
 import { createBillingGate } from "./billing/gate.js";
 import { billingRoutes } from "./routes/billing.js";
+import { securityRoutes } from "./routes/security.js";
+import { resendWebhookRoutes } from "./routes/webhooks-resend.js";
 import { privacidadeRoutes } from "./routes/privacidade.js";
 import { createAuthClients } from "./auth/clients.js";
 import { resetRedisClient } from "./auth/store.js";
 
 export async function createApp(deps = {}) {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, trustProxy: deps.config?.trustProxy ?? false });
   app.decorate("config", deps.config);
   app.decorate("pool", deps.pool);
   app.decorate("storage", deps.storage);
@@ -155,6 +157,8 @@ export async function createApp(deps = {}) {
   // O prefixo inclui /auth: o frontend (src/js/auth.js) chama /api/auth/login,
   // /api/auth/me etc. Registrar em /api expunha as rotas como /api/login (404 no login).
   await app.register(authRoutes, { prefix: "/api/auth" });
+  await app.register(securityRoutes, { prefix: "/api/security" });
+  await app.register(resendWebhookRoutes, { prefix: "/api/webhooks" });
   // Página pública de privacidade (LGPD) — sem prefixo /api (rota /privacidade).
   await app.register(privacidadeRoutes);
   return app;
